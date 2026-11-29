@@ -5,3 +5,6 @@
 2026-11-29 18:07:30  [sequoia] nothing new: still as of 2026-11-27
 2026-11-29 18:07:30  [kovitz] NEW: saved Kovitz_Core_Equity_ETF_Holdings_2026-11-27.csv (38 rows)
 2026-11-29 18:07:31  [diamond-hill] NEW: saved Diamond_Hill_Large_Cap_Concentrated_ETF_Holdings_2026-11-27.csv (24 rows)
+2026-11-29 23:10:42  [sequoia] nothing new: still as of 2026-11-27
+2026-11-29 23:10:42  [kovitz] nothing new: still as of 2026-11-27
+2026-11-29 23:10:43  [diamond-hill] nothing new: still as of 2026-11-27

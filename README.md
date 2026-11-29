@@ -1,0 +1,97 @@
+# ETF Holdings Fetcher
+
+This tool grabs the Sequoia ETF (SEQ) daily holdings file automatically, keeps a copy of every day, writes an Excel report of what changed since the day before, and keeps one combined `history.csv` of every day for an Excel workbook to load.
+
+## What's in here
+
+| File | What it does |
+|---|---|
+| `fetch_holdings.py` | Downloads today's holdings file. It saves the file only when the fund has posted a new date. |
+| `compare_holdings.py` | Compares the two newest days and writes an Excel report of the changes. |
+| `build_history.py` | Rebuilds `data/sequoia/history.csv`: every holding on every saved day, in one table. |
+| `.github/workflows/fetch-holdings.yml` | Runs all three scripts six times a day on GitHub. |
+| `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
+| `data/sequoia/baseline/…2026-10-16_launch.csv` | The launch-day holdings (Oct 16, 2026). |
+| `data/sequoia/reports/` | Reports: launch day → Nov 24, and Nov 24 → Nov 27. |
+| `tests/` | `python tests/test_fetch.py`, `python tests/test_compare.py` and `python tests/test_history.py`. |
+| `CLAUDE.md` | Full project context: how the data source works, decisions, and open items. |
+
+## How fetching works
+
+The "Download holdings (CSV)" button on https://sequoia.filepoint.live/sequoia-etf isn't a plain file link. When it's clicked, the page asks `filepoint.live/sequoia/get_holdings_file.php` for the current file (fund ID 6604). `fetch_holdings.py` makes that same request, so no browser is involved.
+
+Each run:
+
+1. Reads the date inside the file ("Fund Holdings Data as of 11/24/2026").
+2. Saves `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv` only if that date is new. Otherwise it logs "nothing new".
+3. Keeps `latest.csv` and `previous.csv` up to date.
+4. Appends a line to `data/fetch_log.txt`.
+
+If the site is down or sends something unexpected, it logs `FAILED`, saves nothing and exits with an error. If the site keeps answering but the date stops moving forward for 2 weekdays in a row, it logs `STALE` and exits with an error. One missing weekday can just be a market holiday. On GitHub, either error makes GitHub email you.
+
+## How the comparison works
+
+When a new day arrives, `compare_holdings.py` writes `data/sequoia/reports/Sequoia_ETF_Holdings_changes_<from>_to_<to>.xlsx`. The report has one row per holding. The **Action** column says what happened:
+
+- **New / Sold out**: the position was opened or closed.
+- **Bought more / Sold some**: shares changed by 2% or more.
+- **Small change**: shares changed by less than 2%. ETFs trim or add to every position slightly when investors pull money out or put it in, so these usually aren't real decisions. To change the 2% cutoff, edit `SMALL_CHANGE` at the top of the script.
+- **No change**
+- **Cash & other**: cash, money-market and receivables lines.
+
+The report also shows shares on each day, the change in shares and as a %, and weight on each day with the change in percentage points. The change columns are Excel formulas.
+
+Rows are matched by security ID (CUSIP/SEDOL), not by name. The fund's two file formats spell names differently ("Alphabet, Inc." vs. "ALPHABET INC-A"), but the ID stays the same.
+
+To compare any two files by hand (for example, launch day vs. some later day):
+
+```
+python compare_holdings.py data/sequoia/baseline/Sequoia_ETF_Holdings_2026-10-16_launch.csv data/sequoia/latest.csv -o launch_vs_now.xlsx
+```
+
+## history.csv (what the Excel workbook loads)
+
+`build_history.py` rebuilds `data/sequoia/history.csv` from all saved days (launch day included) on every run. It has one row per holding per day, with these columns: Date, Fund, Name, Symbol, Identifier, Group (Stock or Cash & other), Shares, Price (USD), Local Price, Market Value, Weight.
+
+- **Price (USD)** is Market Value ÷ Shares. Use it for returns. For foreign stocks, the file's own price (**Local Price**) is in the local currency: Universal Music is in euros, while its market value is in dollars. The launch-day file has no price column at all.
+- **Weight** is a fraction (0.0205 = 2.05%), so Excel's % format shows it correctly.
+- **Name and Symbol** use the newest spelling for each security on every day, so one stock doesn't show up under two names.
+
+## Setup option A: GitHub (recommended)
+
+GitHub runs it every morning even if no computer is on, so no day gets missed.
+
+1. Create a new GitHub repo and upload everything in this folder. Make it **public** if Dad's Excel workbook will load `history.csv` straight from GitHub, because the workbook can't sign in to a private repo. The repo holds only this code and the fund's own published holdings. Keep the `.github/workflows/` and `data/` paths as they are.
+2. Go to the **Actions** tab, open **Fetch ETF holdings**, and click **Run workflow** to test it.
+3. After a minute or two, check `data/fetch_log.txt`. On the next day the fund posts, a report appears in `data/sequoia/reports/`, and a short summary shows on the run's page.
+
+It runs six times a day: about 5, 7 and 9 AM, then 1 PM, 6 PM and 10 PM Eastern. Each file is up for about 24 hours, so a day is lost only if every try that day fails. Each run takes under a minute, so expect about 3 hours a month. GitHub's free plan includes 2,000 minutes a month for private repos, and public repos are free. If a run fails, GitHub emails whoever last edited the schedule line in the workflow file.
+
+## Setup option B: Dad's Windows PC
+
+This puts the files and reports right on his computer. The catch: if the PC is off on a morning when the fund posts, that day is lost for good.
+
+1. Install Python from python.org. On the first screen, tick **"Add python.exe to PATH"**. Then run `py -m pip install openpyxl`.
+2. Put this folder at `C:\HoldingsFetcher`.
+3. Open PowerShell and paste:
+
+```powershell
+$dir = "C:\HoldingsFetcher"
+$action   = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c py fetch_holdings.py & py compare_holdings.py" -WorkingDirectory $dir
+$triggers = @(
+  (New-ScheduledTaskTrigger -Daily -At 5am),
+  (New-ScheduledTaskTrigger -Daily -At 7am),
+  (New-ScheduledTaskTrigger -Daily -At 9am)
+)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable   # catch up if the PC was asleep
+Register-ScheduledTask -TaskName "ETF Holdings Fetch" -Action $action -Trigger $triggers -Settings $settings
+```
+
+## Adding other ETFs
+
+Add an entry to `FUNDS` at the top of `fetch_holdings.py`. Each fund company publishes holdings its own way, so each new fund needs a one-time look at its website to find the download address. Many are simpler than Sequoia: a fixed CSV link that never changes. The comparison reads the common column names (Ticker/Symbol, CUSIP/Identifier, Shares, Weight), so it usually works for a new fund without changes.
+
+## Notes
+
+- The download address isn't an official API. If Sequoia's web vendor changes it, the fetch logs `FAILED` with the reason, and the address needs updating.
+- The CSV linked directly on the Sequoia page (dated 10-16-2026) is a backup copy the site hasn't updated since launch. The real daily file comes only through the button, which is what this tool uses.

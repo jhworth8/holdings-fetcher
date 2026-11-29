@@ -1,0 +1,59 @@
+name: Fetch ETF holdings
+
+on:
+  schedule:
+    # GitHub cron is in UTC. Six tries a day, spread across the whole time each file is up:
+    #   10:07, 12:07, 14:07 UTC = 5:07, 7:07, 9:07 AM Eastern (winter; one hour later in summer)
+    #   18:07, 23:07 UTC        = 1:07 PM, 6:07 PM Eastern
+    #   03:07 UTC               = 10:07 PM Eastern, the last chance before the next file
+    # The fund posts each day's file around 1 AM Eastern and replaces it about 24 hours later,
+    # so a day is lost only if every try that day fails. Repeat runs on the same day save
+    # nothing. Off-the-hour minutes avoid GitHub's top-of-the-hour backlog.
+    - cron: "7 3,10,12,14,18,23 * * *"
+  workflow_dispatch: {}   # adds a "Run workflow" button for manual runs
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-holdings
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install openpyxl
+        run: pip install --quiet openpyxl
+
+      # Exits 1 (and GitHub emails you) if the download fails, or if the fund has gone
+      # 2+ weekdays without a new file.
+      - name: Fetch holdings
+        run: python fetch_holdings.py
+
+      - name: Compare with the previous day
+        if: ${{ !cancelled() }}
+        run: python compare_holdings.py
+
+      - name: Rebuild history.csv (the table the Excel workbook loads)
+        if: ${{ !cancelled() }}
+        run: python build_history.py
+
+      - name: Commit new files
+        if: ${{ !cancelled() }}   # still commit the log line when a fetch fails
+        run: |
+          git config user.name "holdings-bot"
+          git config user.email "holdings-bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            git commit -m "Holdings update $(date -u +%Y-%m-%d)"
+            git push
+          fi

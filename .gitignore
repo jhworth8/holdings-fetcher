@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# Project notes with personal context; kept on this computer only (the repo is public)
+CLAUDE.md

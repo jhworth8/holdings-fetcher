@@ -7,7 +7,8 @@ personal Excel workbook, one sheet per day, named by date ("11-2", "11-3", ...).
 To make them readable like any other day, each sheet was rewritten in the fund's own
 CSV format:
 
-- The date is the sheet's name. The original "as of" line wasn't copied.
+- The date is the sheet's name, which is the file's own "as of" date (confirmed by the
+  person who copied them). The "as of" line itself wasn't copied.
 - Columns were put back in the fund's order. Numbers are exactly as copied.
 - Security identifiers come from the fund's own files, matched by symbol. They also
   agree with the identifier column on the sheets that had one. Two sheets (11-3 and

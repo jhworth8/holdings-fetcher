@@ -24,7 +24,8 @@ real_response = json.dumps({"cached": "true; Cached time: 00:37:13", "data": csv
 csv_1125 = csv_1124.replace("as of 11/24/2026", "as of 11/25/2026").replace("817173.0000000", "900000.0000000")
 
 responses = []
-fh.http_post = lambda fund: responses.pop(0)
+fh.FUNDS = [f for f in fh.FUNDS if f["slug"] == "sequoia"]     # one fund, one mocked response per run
+fh.download = lambda fund: responses.pop(0)
 d = work / "data" / "sequoia"
 today = [date(2026, 11, 25)]           # pinned "today" (Eastern) for the stale-file alarm
 fh.today_eastern = lambda: today[0]
@@ -74,4 +75,33 @@ csv_1127 = csv_1125.replace("as of 11/25/2026", "as of 11/27/2026")
 check(run(csv_1127, on=date(2026, 11, 30)) == 0, "Friday's file on Monday (weekend) is not an alarm")
 check(run(csv_1127, on=date(2026, 12, 1)) == 0, "Friday's file at 5 AM Tuesday (Monday's not up yet) is not an alarm")
 check(run(csv_1127, on=date(2026, 12, 2)) == 1, "Friday's file on Wednesday (Mon + Tue missing) exits 1")
+
+# A fund whose file is a plain download (no form) is fetched with GET; a form means POST.
+import importlib  # noqa: E402
+import urllib.request  # noqa: E402
+fresh = importlib.reload(fh)
+seen = []
+
+
+class FakeResponse:
+    headers = type("H", (), {"get_content_charset": staticmethod(lambda: "utf-8")})()
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def read(self): return csv_1124.encode()
+
+
+def fake_urlopen(req, timeout=None):
+    seen.append((req.get_method(), req.full_url, req.data))
+    return FakeResponse()
+
+
+urllib.request.urlopen = fake_urlopen
+by_slug = {f["slug"]: f for f in fresh.FUNDS}
+check(fresh.download(by_slug["diamond-hill"]) == csv_1124 and seen[-1][0] == "GET" and seen[-1][2] is None,
+      "a plain-file fund is fetched with GET")
+fresh.download(by_slug["kovitz"])
+check(seen[-1][0] == "POST" and seen[-1][2] == b"fundID=1323" and
+      seen[-1][1] == "https://filepoint.live/kovitz/get_holdings_file.php", "a download-button fund is fetched with POST")
+check(len({f["slug"] for f in fresh.FUNDS}) == len(fresh.FUNDS) == len({f["file_prefix"] for f in fresh.FUNDS}),
+      "every fund has its own folder and file name")
 print("\nAll fetch tests passed.")

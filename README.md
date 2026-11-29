@@ -1,6 +1,8 @@
 # ETF Holdings Fetcher
 
-This tool grabs the Sequoia ETF (SEQ) daily holdings file automatically, keeps a copy of every day, writes an Excel report of what changed since the day before, and keeps one combined `history.csv` of every day for an Excel workbook to load.
+This tool grabs the Sequoia ETF (SEQ) daily holdings file automatically, keeps a copy of every day, writes an Excel report of what changed since the day before, and keeps one combined `history.csv` of every day for an Excel workbook to load. It also saves the daily files of two more funds (Kovitz Core Equity, EQTY, and Diamond Hill Large Cap Concentrated, DHLX), so their history builds up too.
+
+New to fund holdings? [docs/understanding-the-numbers.md](docs/understanding-the-numbers.md) explains every formula with worked examples from the real data.
 
 ## What's in here
 
@@ -11,12 +13,14 @@ This tool grabs the Sequoia ETF (SEQ) daily holdings file automatically, keeps a
 | `build_history.py` | Rebuilds `data/sequoia/history.csv`: every holding on every saved day, in one table. |
 | `workbook/Sequoia ETF Holdings.xlsx` | **The Excel workbook.** It loads `history.csv` by itself; see below. |
 | `workbook/build_workbook.py`, `expected.py`, `powerquery/` | Builds the workbook, checks its math, and holds its Power Query. |
+| `docs/understanding-the-numbers.md` | What every formula means, with worked examples. |
+| `data/kovitz/`, `data/diamond-hill/` | Daily files and `history.csv` for the two other funds, from Nov 27, 2026 on. |
 | `data/sequoia/backfill/` | Five days copied by hand before the fetcher ran (Nov 2, 3, 10, 16, 19). |
 | `.github/workflows/fetch-holdings.yml` | Runs all three scripts six times a day on GitHub. |
 | `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
 | `data/sequoia/baseline/…2026-10-16_launch.csv` | The launch-day holdings (Oct 16, 2026). |
 | `data/sequoia/reports/` | Reports: launch day → Nov 24, and Nov 24 → Nov 27. |
-| `tests/` | `test_fetch.py`, `test_compare.py`, `test_history.py`, `test_workbook.py` (run each with `python tests/<name>`). |
+| `tests/` | `test_fetch.py`, `test_compare.py`, `test_history.py`, `test_workbook.py` (run each with `python tests/<name>`). `excel_check.py` opens the workbook in real Excel and checks every sheet (Windows with Excel only). |
 | `CLAUDE.md` | Full project context: how the data source works, decisions, and open items. |
 
 ## How fetching works
@@ -54,7 +58,9 @@ python compare_holdings.py data/sequoia/baseline/Sequoia_ETF_Holdings_2026-10-16
 
 ## history.csv (what the Excel workbook loads)
 
-`build_history.py` rebuilds `data/sequoia/history.csv` from all saved days (launch day included) on every run. It has one row per holding per day, with these columns: Date, Fund, Name, Symbol, Identifier, Group (Stock or Cash & other), Shares, Price (USD), Local Price, Market Value, Weight.
+`build_history.py` rebuilds `data/<fund>/history.csv` from all saved days (launch day included) on every run. It has one row per holding per day, with these columns: Date, Fund, Name, Symbol, Identifier, Group (Stock or Cash & other), Shares, Price (USD), Local Price, Market Value, Weight, Source.
+
+Seven more columns compare each day with the saved day before it: Prev Date, Prev Shares, Fund Flow, Beyond Flows, Trade $, Price Change and Contribution. They're blank on the first saved day. A stock that was sold out gets one extra row, with Shares 0, on the day it's gone.
 
 - **Price (USD)** is Market Value ÷ Shares. Use it for returns. For foreign stocks, the file's own price (**Local Price**) is in the local currency: Universal Music is in euros, while its market value is in dollars. The launch-day file has no price column at all.
 - **Weight** is a fraction (0.0205 = 2.05%), so Excel's % format shows it correctly.
@@ -65,8 +71,11 @@ python compare_holdings.py data/sequoia/baseline/Sequoia_ETF_Holdings_2026-10-16
 [`workbook/Sequoia ETF Holdings.xlsx`](workbook/Sequoia%20ETF%20Holdings.xlsx) is a normal Excel file with no macros, made for Excel on Windows (Microsoft 365). Download it from GitHub: open the file there and click the download button.
 
 - **Compare:** pick any two saved days, or leave both blank for the newest two. Every holding is listed side by side with Delta and Delta% (the same math as a hand-built compare sheet), plus fund totals and fund flows.
-- **Changes:** only the real buys and sells, biggest dollar amounts first.
-- **Trends:** charts over every saved day, for one holding and for the whole fund.
+- **Changes:** only the real buys and sells between those two days, biggest dollar amounts first.
+- **Activity:** every real buy and sell on every saved day, newest first.
+- **Positions:** one row per stock the fund has held: times bought, times sold, net dollars, and a grid of the dollars bought or sold on each recent day. A stock being sold in stages shows as a row of red.
+- **Trends:** charts over every saved day, for one holding and for the whole fund, including estimated money into or out of the fund and dollars bought and sold.
+- **Holdings:** one day's holdings in the columns of the fund's own file (Symbol, Name, Shares Held, Net Assets %, prices, Market Value).
 - **History:** the loaded table. **About:** what every number means, and the small-change setting.
 
 A Power Query loads `history.csv` from this repo each time the workbook opens, so it stays current with no Python on the PC. The first time it's opened:
@@ -77,11 +86,14 @@ A Power Query loads `history.csv` from this repo each time the workbook opens, s
 
 **Checking that it works.** These numbers never change, because those days are saved for good. On Compare, set Older day to 11/10/2026 and Newer day to 11/16/2026.
 - **Changes** should list exactly two rows: ALPHABET INC-A *Sold some*, Delta% −44.90%, about −$114.4M; and AMAZON.COM INC *Bought more*, +46.50%, about +$95.5M.
-- **Compare** should show fund flows −0.16%, turnover 1.39%, overlap 97.64%, net assets $7.04B → $6.86B and top 10 57.65% → 59.31%.
+- **Compare** should show fund flows −0.16%, turnover 1.39%, overlap 97.64%, net assets $7.04B → $6.86B, top 10 57.65% → 59.31%, and $96.5M bought · $114.5M sold.
+- **Activity** should list 9 real changes through Nov 27, 2026, the oldest being Accenture sold out and Amazon new on 11/2/2026.
 
 `python workbook/expected.py 2026-11-10 2026-11-16` prints the same numbers from plain Python, and works for any two days.
 
-**Rebuilding the workbook** is only needed when its design changes, not for new data: `pip install xlsxwriter`, then `python workbook/build_workbook.py`. To change the query, edit `workbook/powerquery/History.m`, then regenerate `DataMashup.xml` as described in `workbook/powerquery/make_mashup.js`.
+On Windows with desktop Excel, `py tests\excel_check.py` does this check for you: it builds the workbook, opens it in Excel, and compares every sheet with the Python math for every pair of consecutive days. It was first run on Nov 29, 2026 (Excel 16.0, Microsoft 365) and passes.
+
+**Rebuilding the workbook** is only needed when its design changes, not for new data: `pip install xlsxwriter`, then `python workbook/build_workbook.py`. (On Windows, if `py workbook\build_workbook.py` says XlsxWriter is missing though it's installed, the launcher picked a different Python: use `py -3.11`, or whichever version you installed it into.) To change the query, edit `workbook/powerquery/History.m`, then regenerate `DataMashup.xml` as described in `workbook/powerquery/make_mashup.js`.
 
 ## Setup option A: GitHub (recommended)
 
@@ -115,7 +127,16 @@ Register-ScheduledTask -TaskName "ETF Holdings Fetch" -Action $action -Trigger $
 
 ## Adding other ETFs
 
-Add an entry to `FUNDS` at the top of `fetch_holdings.py`. Each fund company publishes holdings its own way, so each new fund needs a one-time look at its website to find the download address. Many are simpler than Sequoia: a fixed CSV link that never changes. The comparison reads the common column names (Ticker/Symbol, CUSIP/Identifier, Shares, Weight), so it usually works for a new fund without changes.
+Add an entry to `FUNDS` at the top of `fetch_holdings.py`. With a `form`, the script sends that form like a download button does; without one, it downloads the address as a plain file. From then on the fund's daily files, reports and `history.csv` are kept under `data/<slug>/`.
+
+Two funds were added this way on Nov 29, 2026. Both use the same file format as Sequoia (same administrator, Ultimus), so they needed nothing else:
+
+- **Kovitz Core Equity ETF (EQTY)**: the same download-button request as Sequoia, with its own fund ID.
+- **Diamond Hill Large Cap Concentrated ETF (DHLX)**: a file at a fixed address.
+
+The Excel workbook covers Sequoia only so far. The other two need a few saved days before a workbook is worth building.
+
+Other fund companies publish in their own formats (different column names, a date column instead of an "as of" line, Excel instead of CSV), so each needs a small reader of its own. The comparison already maps the common column names (Ticker/Symbol, CUSIP/Identifier, Shares, Weight) through `HEADER_ALIASES` in `compare_holdings.py`.
 
 ## Notes
 

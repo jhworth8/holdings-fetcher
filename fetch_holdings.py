@@ -32,7 +32,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Funds to fetch. To add another fund later, add another entry here.
+# Funds to fetch. To add another fund later, add another entry here: with "form" the
+# script POSTs that form to "url" (a download button's request); without it, "url" is a
+# plain file and the script just GETs it.
 #
 # Sequoia ETF: the "Download holdings (CSV)" button on
 # https://sequoia.filepoint.live/sequoia-etf doesn't link to a file. Its JavaScript
@@ -50,6 +52,30 @@ FUNDS = [
         "url": "https://filepoint.live/sequoia/get_holdings_file.php",
         "form": {"fundID": "6604"},
         "page": "https://sequoia.filepoint.live/sequoia-etf",
+    },
+    # Two more concentrated stock-picker ETFs whose administrator (Ultimus) publishes the
+    # very same file format as Sequoia's, so nothing else in this project needs to know
+    # about them. Added Nov 29, 2026; the fund doesn't offer past days, so their history
+    # starts with the first file saved here.
+    #
+    # Kovitz Core Equity ETF: same vendor and the same download-button request as Sequoia.
+    {
+        "slug": "kovitz",
+        "ticker": "EQTY",
+        "name": "Kovitz Core Equity ETF (EQTY)",
+        "file_prefix": "Kovitz_Core_Equity_ETF_Holdings",
+        "url": "https://filepoint.live/kovitz/get_holdings_file.php",
+        "form": {"fundID": "1323"},
+        "page": "https://kovitz.filepoint.live/",
+    },
+    # Diamond Hill Large Cap Concentrated ETF: the file sits at a fixed address.
+    {
+        "slug": "diamond-hill",
+        "ticker": "DHLX",
+        "name": "Diamond Hill Large Cap Concentrated ETF (DHLX)",
+        "file_prefix": "Diamond_Hill_Large_Cap_Concentrated_ETF_Holdings",
+        "url": "https://www.diamond-hill.com/sitefiles/live/documents/etfs/holdings/diamond-hill-DHLX-holdings.csv",
+        "page": "https://www.diamond-hill.com/",
     },
 ]
 
@@ -99,25 +125,29 @@ def weekdays_missing(as_of, today):
     return count
 
 
-def http_post(fund):
-    """POST the form exactly like the site's download button does; return response text."""
-    body = urllib.parse.urlencode(fund["form"]).encode()
-    origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(fund["page"]))
+def download(fund):
+    """Ask for the fund's current file and return the response text. With a "form", POST it
+    exactly like the site's download button does; otherwise GET the file."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
         ),
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
         "Accept": "text/plain, */*; q=0.01",
-        "X-Requested-With": "XMLHttpRequest",
-        "Origin": origin,
         "Referer": fund["page"],
     }
+    body, method = None, "GET"
+    if fund.get("form"):
+        body, method = urllib.parse.urlencode(fund["form"]).encode(), "POST"
+        headers.update({
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+            "X-Requested-With": "XMLHttpRequest",
+            "Origin": "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(fund["page"])),
+        })
     last_error = None
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            req = urllib.request.Request(fund["url"], data=body, headers=headers, method="POST")
+            req = urllib.request.Request(fund["url"], data=body, headers=headers, method=method)
             with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
                 charset = resp.headers.get_content_charset() or "utf-8"
                 return resp.read().decode(charset, errors="replace")
@@ -184,7 +214,7 @@ def fetch_fund(fund):
     fund_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        csv_text = extract_csv(http_post(fund))
+        csv_text = extract_csv(download(fund))
     except FetchError as e:
         log(f"[{name}] FAILED: {e}")
         return False

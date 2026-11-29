@@ -31,6 +31,29 @@ Columns:
                   copied by hand into a workbook before the fetcher ran; see
                   data/<fund>/backfill/README.md)
 
+Then seven columns that compare each day with the saved day before it (blank on the first
+saved day). They're what the workbook's Activity sheet and money-flow charts read:
+    Prev Date     the saved day before this one (not always yesterday: some days were
+                  never saved)
+    Prev Shares   shares held on Prev Date (0 = a new position)
+    Fund Flow     the across-the-board share change between the two days: the median of
+                  shares / Prev Shares over stocks held on both days, minus 1. When
+                  investors add or pull money in kind, every holding moves by about this
+                  much. Same value on every row of a day
+    Beyond Flows  the stock's own share change with Fund Flow taken out:
+                  (Shares / Prev Shares) / (1 + Fund Flow) - 1. Blank for new and
+                  sold-out positions and for cash
+    Trade $       estimated dollars bought (+) or sold (-) beyond fund flows:
+                  (Shares - Prev Shares x (1 + Fund Flow)) x Price (USD). A sold-out
+                  position uses the previous day's price
+    Price Change  change in Price (USD) since Prev Date
+    Contribution  the previous day's Weight x Price Change: how much of the whole fund's
+                  price move came from this stock. Add a day's rows up and you get the
+                  fund's price change that day (dividends and fees not counted)
+
+A stock that was held on Prev Date and is gone today gets one extra row on the day it
+disappears, with Shares 0, so its sale has a row of its own.
+
 The table is rebuilt from the saved daily files on every run, so it can't drift from
 them. The file is rewritten only when its contents change.
 
@@ -39,13 +62,16 @@ Usage:  python build_history.py     (standard library only)
 
 import csv
 import io
+import statistics
 import sys
 
 import compare_holdings as ch
 import fetch_holdings as fh
 
 COLUMNS = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
-           "Shares", "Price (USD)", "Local Price", "Market Value", "Weight", "Source"]
+           "Shares", "Price (USD)", "Local Price", "Market Value", "Weight", "Source",
+           "Prev Date", "Prev Shares", "Fund Flow", "Beyond Flows", "Trade $",
+           "Price Change", "Contribution"]
 
 
 def num(x):
@@ -79,12 +105,12 @@ def history_rows(fund):
         for key, h in by_date[as_of].items():
             newest_spelling[key] = (h["name"], h["symbol"] or newest_spelling.get(key, ("", ""))[1])
 
-    rows = []
+    rows, prev, prev_date = [], {}, None
     for as_of in sorted(by_date):
-        day = []
+        day = {}
         for key, h in by_date[as_of].items():
             usd_price = h["value"] / h["shares"] if h["shares"] and h["value"] is not None else None
-            day.append({
+            day[key] = {
                 "Date": as_of.isoformat(),
                 "Fund": fund.get("ticker", fund["slug"]),
                 "Name": newest_spelling[key][0],
@@ -97,11 +123,49 @@ def history_rows(fund):
                 "Market Value": h["value"],
                 "Weight": None if h["weight"] is None else h["weight"] / 100,
                 "Source": source[as_of],
-            })
+            }
+        if prev_date is not None:
+            add_changes(day, prev, prev_date, as_of, source[as_of])
         # stocks first, biggest weight first; cash lines at the bottom of each day
-        day.sort(key=lambda r: (r["Group"] != "Stock", -(r["Weight"] or 0)))
-        rows.extend(day)
+        ordered = sorted(day.values(), key=lambda r: (r["Group"] != "Stock", -(r["Weight"] or 0)))
+        rows.extend({c: r.get(c) for c in COLUMNS} for r in ordered)
+        # the next day compares with what the fund really held today, not with exit rows
+        prev = {k: r for k, r in day.items() if not r.get("exit")}
+        prev_date = as_of
     return rows
+
+
+def add_changes(day, prev, prev_date, as_of, source):
+    """Fill the day-over-day columns of `day` (see the top of this file), comparing with
+    `prev`, the saved day before it. Adds a Shares-0 row for each stock that was sold out.
+    This is the same math as the workbook's Compare sheet and workbook/expected.py."""
+    is_stock = lambda r: r["Group"] == "Stock"
+    ratios = [r["Shares"] / prev[k]["Shares"] for k, r in day.items()
+              if is_stock(r) and k in prev and (prev[k]["Shares"] or 0) > 0 and (r["Shares"] or 0) > 0]
+    flow = statistics.median(ratios) - 1 if ratios else 0.0
+
+    for key, old in prev.items():
+        if key not in day and is_stock(old) and (old["Shares"] or 0) > 0:
+            day[key] = {"Date": as_of.isoformat(), "Fund": old["Fund"], "Name": old["Name"],
+                        "Symbol": old["Symbol"], "Identifier": old["Identifier"], "Group": "Stock",
+                        "Shares": 0.0, "Price (USD)": None, "Local Price": None, "Market Value": 0.0,
+                        "Weight": 0.0, "Source": source, "exit": True}
+
+    for key, r in day.items():
+        old = prev.get(key)
+        d, e = (old["Shares"] or 0) if old else 0.0, r["Shares"] or 0
+        r["Prev Date"] = prev_date.isoformat()
+        r["Prev Shares"] = d
+        r["Fund Flow"] = flow
+        if not is_stock(r):
+            continue
+        po, pn = (old or {}).get("Price (USD)") or 0, r["Price (USD)"] or 0
+        if d > 0 and e > 0:
+            r["Beyond Flows"] = (e / d) / (1 + flow) - 1
+        r["Trade $"] = (e - d * (1 + flow)) * (pn if pn > 0 else po)
+        if po > 0 and pn > 0:
+            r["Price Change"] = pn / po - 1
+            r["Contribution"] = ((old.get("Weight") or 0) * r["Price Change"])
 
 
 def write_history(fund):

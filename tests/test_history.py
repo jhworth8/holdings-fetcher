@@ -41,7 +41,8 @@ check(not raw.startswith(b"\xef\xbb\xbf") and b"\r\n" in raw, "plain UTF-8 (no B
 dates = sorted({r["Date"] for r in rows})
 check(dates == ["2026-10-16", "2026-11-24", "2026-11-25"], f"three days, launch included: {dates}")
 per_day = {x: [r for r in rows if r["Date"] == x] for x in dates}
-check(len(per_day["2026-10-16"]) == 37 and len(per_day["2026-11-24"]) == 39, "every line of each file is there (37 at launch, 39 on 11-24)")
+held = lambda day: [r for r in per_day[day] if not (r["Group"] == "Stock" and r["Shares"] == "0")]
+check(len(held("2026-10-16")) == 37 and len(held("2026-11-24")) == 39, "every line of each file is there (37 at launch, 39 on 11-24)")
 
 key = lambda day, ident: next(r for r in per_day[day] if r["Identifier"] == ident)
 algn_launch, algn_1124 = key("2026-10-16", "016255101"), key("2026-11-24", "016255101")
@@ -60,6 +61,36 @@ for x in dates:
     check(abs(total - 1) < 0.005, f"{x}: weights add up to 100% ({total:.4%})")
 
 check({r["Source"] for r in rows} == {"Fund file"}, "fund files are marked Source = Fund file")
+
+# Day-over-day columns: each day compared with the saved day before it.
+num = lambda r, c: float(r[c]) if r[c] != "" else None
+check(all(r["Prev Date"] == "" and r["Prev Shares"] == "" and r["Trade $"] == "" for r in per_day["2026-10-16"]),
+      "the first saved day has nothing to compare with: change columns blank")
+check({r["Prev Date"] for r in per_day["2026-11-24"]} == {"2026-10-16"} and
+      {r["Prev Date"] for r in per_day["2026-11-25"]} == {"2026-11-24"}, "Prev Date is the saved day before")
+flow_1124 = num(per_day["2026-11-24"][0], "Fund Flow")
+check(abs(flow_1124 - (-0.0055)) < 0.001 and len({r["Fund Flow"] for r in per_day["2026-11-24"]}) == 1,
+      f"fund flow since launch is the across-the-board trim ({flow_1124:+.2%}), same on every row of the day")
+amzn = key("2026-11-24", "023135106")
+check(amzn["Prev Shares"] == "0" and amzn["Beyond Flows"] == "" and
+      abs(num(amzn, "Trade $") - num(amzn, "Market Value")) < 1, "new position: Prev Shares 0, Trade $ = its whole value")
+acn = key("2026-11-24", "G1151C101")
+check(acn["Shares"] == "0" and acn["Weight"] == "0" and acn["Prev Shares"] == "532983" and
+      abs(num(acn, "Trade $") + 532983 * (1 + flow_1124) * 229.68) < 1 and acn["Price Change"] == "",
+      "sold-out position: one row with Shares 0 on the day it's gone, Trade $ at the last price")
+check(not any(r["Identifier"] == "G1151C101" for r in per_day["2026-11-25"]), "and no row after that")
+googl = key("2026-11-24", "02079K305")
+check(abs(num(googl, "Beyond Flows") - ((num(googl, "Shares") / num(googl, "Prev Shares")) / (1 + flow_1124) - 1)) < 1e-12
+      and num(googl, "Beyond Flows") < -0.4, "Beyond Flows = share change with the fund flow taken out")
+algn_1125 = key("2026-11-25", "016255101")
+check(abs(num(algn_1125, "Beyond Flows") - (900000 / 817173 - 1)) < 1e-9 and num(algn_1125, "Fund Flow") == 0 and
+      abs(num(algn_1125, "Trade $") - (900000 - 817173) * num(algn_1125, "Price (USD)")) < 1,
+      "simulated next day: only Align changed, so fund flow is 0 and Trade $ = extra shares x price")
+stocks = [r for r in per_day["2026-11-24"] if r["Group"] == "Stock" and r["Price Change"] != ""]
+check(all(abs(num(r, "Contribution") - num(key("2026-10-16", r["Identifier"]), "Weight") * num(r, "Price Change")) < 1e-12
+          for r in stocks), "Contribution = previous weight x price change")
+check(all(r["Trade $"] == "" and r["Beyond Flows"] == "" and r["Contribution"] == ""
+          for r in rows if r["Group"] != "Stock"), "cash lines carry no trade or price columns")
 
 mtime = path.stat().st_mtime_ns
 check(bh.main() == 0 and path.stat().st_mtime_ns == mtime, "second run leaves an unchanged file alone")

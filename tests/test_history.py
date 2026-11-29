@@ -59,6 +59,24 @@ for x in dates:
     total = sum(float(r["Weight"]) for r in per_day[x])
     check(abs(total - 1) < 0.005, f"{x}: weights add up to 100% ({total:.4%})")
 
+check({r["Source"] for r in rows} == {"Fund file"}, "fund files are marked Source = Fund file")
+
 mtime = path.stat().st_mtime_ns
 check(bh.main() == 0 and path.stat().st_mtime_ns == mtime, "second run leaves an unchanged file alone")
+
+# Hand-copied days (data/<fund>/backfill/): included, marked, and a real fund file wins on the same date.
+(d / "backfill").mkdir()
+hand_1119 = csv_1124.decode().replace("as of 11/24/2026", "as of 11/19/2026")
+hand_1125 = csv_1125.replace("900000.0000000", "111111.0000000")     # disagrees with the fund file
+(d / "backfill" / "Sequoia_ETF_Holdings_2026-11-19_hand-copy.csv").write_text(hand_1119, encoding="utf-8")
+(d / "backfill" / "Sequoia_ETF_Holdings_2026-11-25_hand-copy.csv").write_text(hand_1125, encoding="utf-8")
+check(bh.main() == 0, "build with hand copies runs")
+rows = list(csv.DictReader(path.read_text(encoding="utf-8").splitlines()))
+src = {}
+for r in rows:
+    src.setdefault(r["Date"], set()).add(r["Source"])
+check(src["2026-11-19"] == {"Hand copy"}, "a hand-copied day is included and marked Hand copy")
+check(src["2026-11-25"] == {"Fund file"} and
+      next(r for r in rows if r["Date"] == "2026-11-25" and r["Identifier"] == "016255101")["Shares"] == "900000",
+      "when both exist for a date, the fund file wins")
 print("\nAll history tests passed.")

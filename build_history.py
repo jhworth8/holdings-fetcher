@@ -27,6 +27,9 @@ Columns:
     Market Value  in dollars
     Weight        share of net assets as a fraction (0.0205 = 2.05%), so Excel's
                   % format shows it correctly
+    Source        "Fund file" (downloaded from the fund) or "Hand copy" (a day that was
+                  copied by hand into a workbook before the fetcher ran; see
+                  data/<fund>/backfill/README.md)
 
 The table is rebuilt from the saved daily files on every run, so it can't drift from
 them. The file is rewritten only when its contents change.
@@ -42,7 +45,7 @@ import compare_holdings as ch
 import fetch_holdings as fh
 
 COLUMNS = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
-           "Shares", "Price (USD)", "Local Price", "Market Value", "Weight"]
+           "Shares", "Price (USD)", "Local Price", "Market Value", "Weight", "Source"]
 
 
 def num(x):
@@ -55,19 +58,21 @@ def num(x):
 
 
 def source_files(fund):
-    """Baseline files first, then the daily archive; a later file wins if two share a date."""
+    """Hand copies first, then baseline, then the daily archive. When two files share a
+    date, the later one in this list wins, so a real fund file always beats a hand copy."""
     fund_dir = fh.DATA_DIR / fund["slug"]
-    baseline = sorted((fund_dir / "baseline").glob("*.csv")) if (fund_dir / "baseline").is_dir() else []
-    return baseline + fh.dated_files(fund_dir, fund["file_prefix"])
+    folder = lambda name: sorted((fund_dir / name).glob("*.csv")) if (fund_dir / name).is_dir() else []
+    return folder("backfill") + folder("baseline") + fh.dated_files(fund_dir, fund["file_prefix"])
 
 
 def history_rows(fund):
-    by_date = {}
+    by_date, source = {}, {}
     for path in source_files(fund):
         as_of, holdings = ch.read_holdings(path)
         if as_of is None:
             raise ValueError(f"{path}: couldn't tell which date this file is for")
         by_date[as_of] = holdings
+        source[as_of] = "Hand copy" if path.parent.name == "backfill" else "Fund file"
 
     newest_spelling = {}
     for as_of in sorted(by_date):
@@ -91,6 +96,7 @@ def history_rows(fund):
                 "Local Price": h.get("price"),
                 "Market Value": h["value"],
                 "Weight": None if h["weight"] is None else h["weight"] / 100,
+                "Source": source[as_of],
             })
         # stocks first, biggest weight first; cash lines at the bottom of each day
         day.sort(key=lambda r: (r["Group"] != "Stock", -(r["Weight"] or 0)))

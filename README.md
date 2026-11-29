@@ -9,11 +9,14 @@ This tool grabs the Sequoia ETF (SEQ) daily holdings file automatically, keeps a
 | `fetch_holdings.py` | Downloads today's holdings file. It saves the file only when the fund has posted a new date. |
 | `compare_holdings.py` | Compares the two newest days and writes an Excel report of the changes. |
 | `build_history.py` | Rebuilds `data/sequoia/history.csv`: every holding on every saved day, in one table. |
+| `workbook/Sequoia ETF Holdings.xlsx` | **The Excel workbook.** It loads `history.csv` by itself; see below. |
+| `workbook/build_workbook.py`, `expected.py`, `powerquery/` | Builds the workbook, checks its math, and holds its Power Query. |
+| `data/sequoia/backfill/` | Five days copied by hand before the fetcher ran (Nov 2, 3, 10, 16, 19). |
 | `.github/workflows/fetch-holdings.yml` | Runs all three scripts six times a day on GitHub. |
 | `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
 | `data/sequoia/baseline/…2026-10-16_launch.csv` | The launch-day holdings (Oct 16, 2026). |
 | `data/sequoia/reports/` | Reports: launch day → Nov 24, and Nov 24 → Nov 27. |
-| `tests/` | `python tests/test_fetch.py`, `python tests/test_compare.py` and `python tests/test_history.py`. |
+| `tests/` | `test_fetch.py`, `test_compare.py`, `test_history.py`, `test_workbook.py` (run each with `python tests/<name>`). |
 | `CLAUDE.md` | Full project context: how the data source works, decisions, and open items. |
 
 ## How fetching works
@@ -56,6 +59,29 @@ python compare_holdings.py data/sequoia/baseline/Sequoia_ETF_Holdings_2026-10-16
 - **Price (USD)** is Market Value ÷ Shares. Use it for returns. For foreign stocks, the file's own price (**Local Price**) is in the local currency: Universal Music is in euros, while its market value is in dollars. The launch-day file has no price column at all.
 - **Weight** is a fraction (0.0205 = 2.05%), so Excel's % format shows it correctly.
 - **Name and Symbol** use the newest spelling for each security on every day, so one stock doesn't show up under two names.
+
+## The Excel workbook
+
+[`workbook/Sequoia ETF Holdings.xlsx`](workbook/Sequoia%20ETF%20Holdings.xlsx) is a normal Excel file with no macros, made for Excel on Windows (Microsoft 365). Download it from GitHub: open the file there and click the download button.
+
+- **Compare:** pick any two saved days, or leave both blank for the newest two. Every holding is listed side by side with Delta and Delta% (the same math as a hand-built compare sheet), plus fund totals and fund flows.
+- **Changes:** only the real buys and sells, biggest dollar amounts first.
+- **Trends:** charts over every saved day, for one holding and for the whole fund.
+- **History:** the loaded table. **About:** what every number means, and the small-change setting.
+
+A Power Query loads `history.csv` from this repo each time the workbook opens, so it stays current with no Python on the PC. The first time it's opened:
+
+1. If it says **Protected View**, click **Enable Editing**.
+2. On the yellow bar about external data connections, click **Enable Content**.
+3. If Excel asks how to connect to `raw.githubusercontent.com`, pick **Anonymous**, then **Connect**.
+
+**Checking that it works.** These numbers never change, because those days are saved for good. On Compare, set Older day to 11/10/2026 and Newer day to 11/16/2026.
+- **Changes** should list exactly two rows: ALPHABET INC-A *Sold some*, Delta% −44.90%, about −$114.4M; and AMAZON.COM INC *Bought more*, +46.50%, about +$95.5M.
+- **Compare** should show fund flows −0.16%, turnover 1.39%, overlap 97.64%, net assets $7.04B → $6.86B and top 10 57.65% → 59.31%.
+
+`python workbook/expected.py 2026-11-10 2026-11-16` prints the same numbers from plain Python, and works for any two days.
+
+**Rebuilding the workbook** is only needed when its design changes, not for new data: `pip install xlsxwriter`, then `python workbook/build_workbook.py`. To change the query, edit `workbook/powerquery/History.m`, then regenerate `DataMashup.xml` as described in `workbook/powerquery/make_mashup.js`.
 
 ## Setup option A: GitHub (recommended)
 

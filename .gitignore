@@ -4,3 +4,9 @@ __pycache__/
 
 # Project notes with personal context; kept on this computer only (the repo is public)
 CLAUDE.md
+
+# Node bits for workbook/powerquery/make_mashup.js (run rarely, never committed)
+node_modules/
+package-lock.json
+package.json
+*.tmp

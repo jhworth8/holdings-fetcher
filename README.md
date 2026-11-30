@@ -24,18 +24,18 @@ New to fund holdings? [docs/understanding-the-numbers.md](docs/understanding-the
 |---|---|
 | `fetch_holdings.py` | Downloads each fund's current holdings file and saves it only when the fund has posted a new date. Funds that publish in their own layout are converted to one common layout on the way in. |
 | `compare_holdings.py` | Compares the two newest days and writes an Excel report of the changes. |
-| `build_history.py` | Rebuilds `data/sequoia/history.csv`: every holding on every saved day, in one table. |
+| `build_history.py` | Rebuilds each fund's `data/<fund>/history.csv`: every holding on every saved day, in one table. |
 | `workbook/ETF Holdings.xlsx` | **The Excel workbook**, for all funds. It loads the data by itself; see below. |
 | `workbook/build_workbook.py`, `expected.py`, `powerquery/` | Builds the workbook, checks its math, and holds its Power Query. |
 | `docs/understanding-the-numbers.md` | What every formula means, with worked examples. |
 | `data/<fund>/` | One folder per fund: its daily files, `history.csv`, reports, and for converted funds `raw/` (each download exactly as the fund served it). |
 | `data/funds.csv` | The list of funds that have data. The workbook reads it to know which funds to load. |
 | `data/sequoia/backfill/` | Five days copied by hand before the fetcher ran (Nov 2, 3, 10, 16, 19). |
-| `.github/workflows/fetch-holdings.yml` | Runs all three scripts six times a day on GitHub. |
+| `.github/workflows/fetch-holdings.yml` | Runs all three scripts once an hour on GitHub, checks the tables, and publishes them. |
 | `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
 | `data/sequoia/baseline/…2026-10-16_launch.csv` | The launch-day holdings (Oct 16, 2026). |
 | `data/sequoia/reports/` | Reports: launch day → Nov 24, and Nov 24 → Nov 27. |
-| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_workbook.py` (run each with `python tests/<name>`). `excel_check.py` opens the workbook in real Excel and checks every sheet for every fund (Windows with Excel only). |
+| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_workbook.py`, `test_contract.py` (run each with `python tests/<name>`). `test_contract.py` is the promise to workbooks already handed out; see "Changing things later". `excel_check.py` opens the workbook in real Excel and checks every sheet for every fund (Windows with Excel only). |
 | `CLAUDE.md` | Full project context: how the data source works, decisions, and open items. |
 
 ## How fetching works
@@ -49,7 +49,11 @@ Each run:
 3. Keeps `latest.csv` and `previous.csv` up to date.
 4. Appends a line to `data/fetch_log.txt`.
 
-If a site is down or sends something unexpected, it logs `FAILED`, saves nothing for that fund and exits with an error. If a site keeps answering but the date stops moving forward for 2 trading days in a row, it logs `STALE` and exits with an error. Weekends and market holidays don't count. On GitHub, either error makes GitHub email you. One fund failing doesn't stop the others from being saved.
+If a site is down or sends something unexpected, it logs `FAILED`, saves nothing for that fund and exits with an error. If a site keeps answering but the date stops moving forward for 2 trading days in a row, it logs `STALE` and exits with an error. Weekends and market holidays don't count. One fund failing, or even crashing, doesn't stop the others from being saved.
+
+A download can also parse fine and still be wrong: half a file, or a layout that quietly changed. Saved as a day, that would show in the workbook as a fund selling half its stocks. So before a download becomes a saved day it must pass three checks: it isn't dated in the future, its weights add up to about 100%, and it has at least half as many rows as the last saved day. A file that fails is logged as `FAILED` and kept in `data/<fund>/rejected/`, so the day isn't lost. If it turns out to be right, move it up one folder and the next run picks it up.
+
+On GitHub, a problem doesn't stop the run: the other funds, the reports and the tables still go through. The runs at 8:17 AM and 6:17 PM Eastern, and any run started by hand, then fail on purpose if the problem is still there, and GitHub emails you. That's two emails a day for a broken feed, not twenty-four.
 
 ### The other funds' layouts
 
@@ -62,7 +66,7 @@ Things the readers take care of, each found by checking real files:
 - **Cash.** Each fund names its cash lines differently ("NET OTHER ASSETS", "Cash Component", a money-market account). All are marked with the symbol `CASH`.
 - **Matching across funds.** The identifier is the CUSIP for anything traded in the US and the SEDOL for a stock traded abroad, the same rule Sequoia's file follows.
 
-For Brown Advisory, GQG and FPA, a run fetches every weekday it doesn't have yet, so a missed day is picked up later. `python fetch_holdings.py --since 2026-10-01` fetches further back. `--reconvert` rebuilds the daily files from `raw/` after a reader is fixed.
+For Brown Advisory, GQG and FPA, a run fetches every day it doesn't have yet from the last 10 days, so a missed day is picked up later, including one whose download failed while the next day's worked. `python fetch_holdings.py --since 2026-10-01` fetches further back. `--reconvert` rebuilds the daily files from `raw/` after a reader is fixed.
 
 ## How the comparison works
 
@@ -140,7 +144,11 @@ GitHub runs it every morning even if no computer is on, so no day gets missed.
 2. Go to the **Actions** tab, open **Fetch ETF holdings**, and click **Run workflow** to test it.
 3. After a minute or two, check `data/fetch_log.txt`. On the next day the fund posts, a report appears in `data/sequoia/reports/`, and a short summary shows on the run's page.
 
-It runs six times a day: about 5, 7 and 9 AM, then 1 PM, 6 PM and 10 PM Eastern. Each file is up for about 24 hours, so a day is lost only if every try that day fails. Each run takes well under a minute for all nine funds. This repo is public, and GitHub doesn't charge or count minutes for Actions on public repos. (A private repo gets 2,000 free minutes a month; this would use about an hour of that.) If a run fails, GitHub emails whoever last edited the schedule line in the workflow file.
+It runs once an hour, at 17 minutes past. Each file is up for about 24 hours, and GitHub sometimes starts a scheduled run late or skips one, so a day is lost only if every try that day fails. A run that finds nothing new saves and commits nothing, apart from one log-only commit a day that shows the schedule is alive. Each run takes well under a minute for all nine funds. This repo is public, and GitHub doesn't charge or count minutes for Actions on public repos. (A private repo gets 2,000 free minutes a month; hourly runs would use about 750 of them.) When a run fails, GitHub emails whoever last edited the schedule lines in the workflow file.
+
+Before each run publishes anything, `tests/test_contract.py` checks that the tables are still in the shape every copy of the workbook expects. If they aren't, the day's files are saved but the tables online stay as they were: a workbook showing yesterday is better than a workbook showing an error.
+
+To see that the schedule is alive: `gh run list --event schedule`, or the Actions tab on GitHub.
 
 ## Setup option B: Dad's Windows PC
 
@@ -161,6 +169,20 @@ $triggers = @(
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable   # catch up if the PC was asleep
 Register-ScheduledTask -TaskName "ETF Holdings Fetch" -Action $action -Trigger $triggers -Settings $settings
 ```
+
+## Changing things later, when someone already has the workbook
+
+A copy of the workbook that's already on someone's PC is theirs. Nothing in this repo can overwrite it, and it keeps refreshing by itself. That gives three cases:
+
+**1. New days, new funds, fixes to the data: nothing to send.** They arrive in every copy at its next refresh, alongside whatever the owner has added to it.
+
+**2. A change to this repo must never break a copy that's already out.** Every copy downloads the same addresses and looks for the same column names, for as long as it exists. So `data/funds.csv` and `data/<fund>/history.csv` stay where they are, and their columns are never renamed, removed or reordered. New columns go at the end; older copies ignore them. The repo must also stay public, under this name. `tests/test_contract.py` holds that promise, and the hourly run checks it before publishing.
+
+**3. A change to the sheets themselves (a new column, new math, a new sheet) is a new workbook file.** Rebuild it, check it in real Excel (`py tests\excel_check.py`), and send it under a new name, so it sits beside the old copy and doesn't replace it. The old copy keeps working, so there's no deadline to switch. What the owner added carries over like this:
+
+- **Their own sheets** move across in Excel: open both workbooks, right-click the sheet's tab, **Move or Copy**, choose the new workbook under "To book", tick **Create a copy**. Formulas on that sheet that point at other sheets will still point into the old file. Fix them with Find & Replace (Ctrl+H, Look in: Formulas): replace `[Old file name.xlsx]` with nothing.
+- **Things typed onto the built-in sheets** (a note beside a Compare row, a changed column width) don't carry over and have to be redone. That's why the About sheet says to keep notes and formulas on your own sheets.
+- **The Fund, date and small-change boxes** are just picked again.
 
 ## Adding other ETFs
 

@@ -2,15 +2,24 @@ name: Fetch ETF holdings
 
 on:
   schedule:
-    # GitHub cron is in UTC. Six tries a day, spread across the whole time each file is up:
-    #   10:07, 12:07, 14:07 UTC = 5:07, 7:07, 9:07 AM Eastern (winter; one hour later in summer)
-    #   18:07, 23:07 UTC        = 1:07 PM, 6:07 PM Eastern
-    #   03:07 UTC               = 10:07 PM Eastern, the last chance before the next file
-    # The fund posts each day's file around 1 AM Eastern and replaces it about 24 hours later,
-    # so a day is lost only if every try that day fails. Repeat runs on the same day save
-    # nothing. Off-the-hour minutes avoid GitHub's top-of-the-hour backlog.
-    - cron: "7 3,10,12,14,18,23 * * *"
-  workflow_dispatch: {}   # adds a "Run workflow" button for manual runs
+    # GitHub cron is in UTC. Once an hour, at 17 minutes past (GitHub is busiest on the hour).
+    #
+    # Why hourly: most of these funds keep only the current day's file online, for about a
+    # day (Sequoia's lands around 1 AM Eastern and is replaced the next night). A day that
+    # no run catches is gone for good. GitHub starts scheduled runs late when it's busy and
+    # sometimes skips one, so 24 tries a day leave a lot of room. Repeat runs on the same
+    # day save nothing and commit nothing.
+    #
+    # The two lines below do the same thing, with one difference: only the 13:17 and
+    # 23:17 UTC runs (8:17 AM and 6:17 PM Eastern in winter) fail the run when something
+    # is wrong. GitHub emails on every failed run, and one broken feed shouldn't be
+    # 24 emails a day.
+    - cron: "17 0-12,14-22 * * *"
+    - cron: "17 13,23 * * *"
+  workflow_dispatch: {}   # adds a "Run workflow" button for manual runs (these always report problems)
+
+env:
+  ALARM_CRON: "17 13,23 * * *"   # must match the second cron line above, character for character
 
 permissions:
   contents: write
@@ -19,41 +28,101 @@ concurrency:
   group: fetch-holdings
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash   # named so that "python3 ... | tee" fails when python3 does (bash -o pipefail)
+
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    timeout-minutes: 15          # a stuck run must not hold up the next hour's
     steps:
       - uses: actions/checkout@v5
 
+      # The fetch and history.csv need only Python itself, which the runner already has.
+      # So if this setup or the install below fails, they still run.
       - uses: actions/setup-python@v6
+        continue-on-error: true
         with:
           python-version: "3.12"
 
-      - name: Install openpyxl
-        run: pip install --quiet openpyxl
+      - name: Install openpyxl (only the day-to-day reports need it)
+        continue-on-error: true
+        run: python3 -m pip install --quiet openpyxl
 
-      # Exits 1 (and GitHub emails you) if the download fails, or if the fund has gone
-      # 2+ weekdays without a new file.
+      # Each of the next four exits 1 when something is wrong. The run carries on either
+      # way, so one problem never stops a day from being saved; "Report problems" at the
+      # end decides whether the run fails.
       - name: Fetch holdings
-        run: python fetch_holdings.py
+        id: fetch
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 fetch_holdings.py 2>&1 | tee -a "$RUNNER_TEMP/run.log"
 
       - name: Compare with the previous day
+        id: compare
         if: ${{ !cancelled() }}
-        run: python compare_holdings.py
+        continue-on-error: true
+        run: python3 compare_holdings.py 2>&1 | tee -a "$RUNNER_TEMP/run.log"
 
-      - name: Rebuild history.csv (the table the Excel workbook loads)
+      - name: Rebuild history.csv (the tables the Excel workbook loads)
+        id: history
         if: ${{ !cancelled() }}
-        run: python build_history.py
+        continue-on-error: true
+        run: python3 build_history.py 2>&1 | tee -a "$RUNNER_TEMP/run.log"
+
+      # The last check before anything goes online: are the files still in the shape every
+      # copy of the workbook expects?
+      - name: Check the tables before publishing them
+        id: contract
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 tests/test_contract.py 2>&1 | tee -a "$RUNNER_TEMP/run.log"
 
       - name: Commit new files
-        if: ${{ !cancelled() }}   # still commit the log line when a fetch fails
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "holdings-bot"
           git config user.email "holdings-bot@users.noreply.github.com"
-          git add data
+
+          if [ "${{ steps.contract.outcome }}" = "success" ]; then
+            git add data
+          else
+            # Old but right beats new but broken: the workbook keeps downloading the last
+            # good tables. The day's own files are still saved, so nothing is lost.
+            echo "The tables failed their check: publishing the day's files but not the tables."
+            git ls-files -z -- 'data/*/history.csv' data/funds.csv | xargs -0 -r git checkout HEAD --
+            git add -- data ':(exclude,glob)data/*/history.csv' ':(exclude)data/funds.csv'
+          fi
+
           if git diff --cached --quiet; then
             echo "Nothing to commit."
-          else
-            git commit -m "Holdings update $(date -u +%Y-%m-%d)"
-            git push
+            exit 0
           fi
+          # A run that found nothing new changes only the log. Commit that once a day at
+          # most: enough to show the schedule is alive, without 24 commits a day.
+          if git diff --cached --quiet -- . ':(exclude)data/fetch_log.txt'; then
+            age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+            if [ "$age" -lt 72000 ]; then
+              echo "Nothing new: only log lines, and the last commit is $(( age / 3600 )) hours old."
+              exit 0
+            fi
+          fi
+          git commit -m "Holdings update $(date -u +%Y-%m-%d)"
+          # Someone may have pushed while this ran: put this commit on top and try again.
+          git push || { git pull --rebase && git push; }
+
+      - name: Report problems
+        if: ${{ !cancelled() && (steps.fetch.outcome != 'success' || steps.compare.outcome != 'success' || steps.history.outcome != 'success' || steps.contract.outcome != 'success') }}
+        run: |
+          {
+            echo "### Something needs a look"
+            echo '```'
+            grep -E "FAILED|STALE|FAIL  |Traceback|Error" "$RUNNER_TEMP/run.log" | tail -30 || echo "(see the steps above)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ github.event.schedule }}" = "$ALARM_CRON" ]; then
+            echo "Failing this run so GitHub sends an email."
+            exit 1
+          fi
+          echo "Not failing this hourly run. The 13:17 and 23:17 UTC runs report problems that are still there."

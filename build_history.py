@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """
-Combine every saved day into one table per fund:
+Combine the saved days into one table per fund:
 
-    data/<fund>/history.csv
-    data/funds.csv            the list of funds that have a history.csv
+    data/<fund>/history.csv            what the workbook loads
+    data/<fund>/history_all_days.csv   every saved day, once history.csv no longer holds them all
+    data/funds.csv                     the list of funds that have a history.csv
+
+history.csv doesn't grow forever. It holds every day of the current month and the
+DAILY_MONTHS months before it, and only the last day of each month before that (plus the
+very first saved day). So a workbook that loads it stays the size it reaches after about a
+year, and still shows trends back to the first day. Nothing is thrown away: the daily files
+stay, history_all_days.csv holds every day in one table, and changing DAILY_MONTHS rebuilds
+history.csv either way on the next run.
 
 One row per holding per day. These are the files the Excel workbook loads (Power Query,
 refreshed when the workbook opens: it reads funds.csv, then each fund's history.csv), so
@@ -34,8 +42,9 @@ Columns:
 
 Then seven columns that compare each day with the saved day before it (blank on the first
 saved day). They're what the workbook's Activity sheet and money-flow charts read:
-    Prev Date     the saved day before this one (not always yesterday: some days were
-                  never saved)
+    Prev Date     the day before this one in the table (not always yesterday: some days
+                  were never saved, and old months are kept as their last day only, so a
+                  month-end row compares with the month-end before it)
     Prev Shares   shares held on Prev Date (0 = a new position)
     Fund Flow     the across-the-board share change between the two days: the median of
                   shares / Prev Shares over stocks held on both days, minus 1. When
@@ -76,6 +85,7 @@ import csv
 import io
 import statistics
 import sys
+from datetime import date
 
 import compare_holdings as ch
 import fetch_holdings as fh
@@ -84,6 +94,29 @@ COLUMNS = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
            "Shares", "Price (USD)", "Local Price", "Market Value", "Weight", "Source",
            "Prev Date", "Prev Shares", "Fund Flow", "Beyond Flows", "Trade $",
            "Price Change", "Contribution"]
+
+
+# history.csv holds every saved day of the current month and this many months before it;
+# older months are kept as their last saved day. Raise it to load more daily detail (the
+# workbook gets bigger and slower), lower it for less. Either way history.csv is rebuilt
+# from the daily files on the next run, and every copy of the workbook follows.
+DAILY_MONTHS = 12
+
+
+def daily_from(dates):
+    """The first day of the stretch history.csv holds in full: the 1st of the month that is
+    DAILY_MONTHS months before the newest saved day's month."""
+    newest = max(dates)
+    month = newest.year * 12 + newest.month - 1 - DAILY_MONTHS
+    return date(month // 12, month % 12 + 1, 1)
+
+
+def days_to_keep(dates):
+    """The saved days that go in history.csv: the first one ever, the last one of each old
+    month, and every day from daily_from() onward."""
+    dates, start = sorted(dates), daily_from(dates)
+    month_ends = {(d.year, d.month): d for d in dates if d < start}     # sorted: the last one wins
+    return sorted({dates[0], *month_ends.values(), *(d for d in dates if d >= start)})
 
 
 # A split multiplies the share count by one of these (or divides, for a reverse split), and
@@ -189,7 +222,9 @@ def source_files(fund):
     return folder("backfill") + folder("baseline") + fh.dated_files(fund_dir, fund["file_prefix"])
 
 
-def history_rows(fund):
+def history_tables(fund):
+    """(rows for history.csv, rows for every saved day). They are the same list until the
+    fund has saved days older than DAILY_MONTHS months."""
     by_date, source = {}, {}
     for path in source_files(fund):
         as_of, holdings = ch.read_holdings(path)
@@ -204,8 +239,7 @@ def history_rows(fund):
         for key, h in by_date[as_of].items():
             newest_spelling[key] = (h["name"], h["symbol"] or newest_spelling.get(key, ("", ""))[1])
 
-    rows, prev, prev_date = [], {}, None
-    for as_of in sorted(by_date):
+    def one_day(as_of):
         day = {}
         for key, h in by_date[as_of].items():
             usd_price = h["value"] / h["shares"] if h["shares"] and h["value"] is not None else None
@@ -223,24 +257,57 @@ def history_rows(fund):
                 "Weight": None if h["weight"] is None else h["weight"] / 100,
                 "Source": source[as_of],
             }
-        if prev_date is not None:
-            add_changes(day, prev, prev_date, as_of, source[as_of])
-        # stocks first, biggest weight first; cash lines at the bottom of each day
-        ordered = sorted(day.values(), key=lambda r: (r["Group"] != "Stock", -(r["Weight"] or 0)))
-        rows.extend({c: r.get(c) for c in COLUMNS} for r in ordered)
-        # the next day compares with what the fund really held today, not with exit rows
-        prev = {k: r for k, r in day.items() if not r.get("exit")}
-        prev_date = as_of
-    return rows
+        return day
+
+    def table(dates, splits_by_day=None):
+        """The rows for these days, each compared with the one before it in `dates`. With
+        `splits_by_day` (the splits found day by day), the days may be far apart: every
+        split in between is applied, so a month-end row is right even though the split
+        happened mid-month. Returns (rows, {day: {key: split factor}})."""
+        rows, prev, prev_date, found = [], {}, None, {}
+        for as_of in dates:
+            day = one_day(as_of)
+            if prev_date is not None:
+                known = None
+                if splits_by_day is not None:
+                    known = {}
+                    for when, factors in splits_by_day.items():
+                        if prev_date < when <= as_of:
+                            for key, f in factors.items():
+                                known[key] = known.get(key, 1.0) * f
+                found[as_of] = add_changes(day, prev, prev_date, as_of, source[as_of], known)
+            # stocks first, biggest weight first; cash lines at the bottom of each day
+            ordered = sorted(day.values(), key=lambda r: (r["Group"] != "Stock", -(r["Weight"] or 0)))
+            rows.extend({c: r.get(c) for c in COLUMNS} for r in ordered)
+            # the next day compares with what the fund really held today, not with exit rows
+            prev = {k: r for k, r in day.items() if not r.get("exit")}
+            prev_date = as_of
+        return rows, found
+
+    every_day, keep = sorted(by_date), days_to_keep(by_date)
+    all_rows, splits = table(every_day)
+    if keep == every_day:
+        return all_rows, all_rows
+    return table(keep, splits)[0], all_rows
 
 
-def add_changes(day, prev, prev_date, as_of, source):
+def add_changes(day, prev, prev_date, as_of, source, splits=None):
     """Fill the day-over-day columns of `day` (see the top of this file), comparing with
-    `prev`, the saved day before it. Adds a Shares-0 row for each stock that was sold out.
-    This is the same math as the workbook's Compare sheet and workbook/expected.py."""
+    `prev`, the day before it in the table. Adds a Shares-0 row for each stock that was sold
+    out. This is the same math as the workbook's Compare sheet and workbook/expected.py.
+
+    `splits` is {key: split factor} when the splits between the two days are already known
+    (the days are far apart); left out, they're recognised from the two days themselves.
+    Returns the splits used, leaving out the stocks that didn't split."""
     is_stock = lambda r: r["Group"] == "Stock"
-    flow = fund_flow([(prev[k]["Shares"], r["Shares"], prev[k]["Price (USD)"], r["Price (USD)"])
-                      for k, r in day.items() if is_stock(r) and k in prev])
+    held = [(k, prev[k]["Shares"], r["Shares"], prev[k]["Price (USD)"], r["Price (USD)"])
+            for k, r in day.items() if is_stock(r) and k in prev]
+    if splits is None:
+        flow = fund_flow([x[1:] for x in held])
+        splits = {k: split_factor(d, e, po, pn, flow) for k, d, e, po, pn in held}
+    else:
+        ratios = [e / (d * splits.get(k, 1.0)) for k, d, e, po, pn in held if (d or 0) > 0 and (e or 0) > 0]
+        flow = statistics.median(ratios) - 1 if ratios else 0.0
 
     for key, old in prev.items():
         if key not in day and is_stock(old) and (old["Shares"] or 0) > 0:
@@ -258,7 +325,7 @@ def add_changes(day, prev, prev_date, as_of, source):
         if not is_stock(r):
             continue
         po, pn = (old or {}).get("Price (USD)") or 0, r["Price (USD)"] or 0
-        split = split_factor(d, e, po, pn, flow)
+        split = splits.get(key, 1.0)
         d, po = d * split, po / split         # the earlier day, in today's shares
         if d > 0 and e > 0:
             r["Beyond Flows"] = (e / d) / (1 + flow) - 1
@@ -266,28 +333,42 @@ def add_changes(day, prev, prev_date, as_of, source):
         if po > 0 and pn > 0:
             r["Price Change"] = pn / po - 1
             r["Contribution"] = ((old.get("Weight") or 0) * r["Price Change"])
+    return {k: f for k, f in splits.items() if f != 1.0}
 
 
-def write_history(fund):
-    rows = history_rows(fund)
+def write_table(path, rows):
+    """Write rows as CSV (CRLF, no BOM), only if the file would change. Returns True if it did."""
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\r\n")
     w.writerow(COLUMNS)
     for r in rows:
         w.writerow([num(r[c]) if isinstance(r[c], float) else (r[c] if r[c] is not None else "")
                     for c in COLUMNS])
-    text = out.getvalue()
+    data = out.getvalue().encode("utf-8")
+    if path.exists() and path.read_bytes() == data:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return True
 
-    path = fh.DATA_DIR / fund["slug"] / "history.csv"
-    changed = not path.exists() or path.read_bytes() != text.encode("utf-8")
-    if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8", newline="") as f:
-            f.write(text)
+
+def write_history(fund):
+    rows, every_day = history_tables(fund)
+    fund_dir = fh.DATA_DIR / fund["slug"]
+    path = fund_dir / "history.csv"
+    changed = write_table(path, rows)
     dates = sorted({r["Date"] for r in rows})
     span = f"{dates[0]} to {dates[-1]}" if dates else "no days yet"
+    note = ""
+    # The table of every day is written once history.csv has stopped holding them all.
+    if every_day is not rows or (fund_dir / "history_all_days.csv").exists():
+        write_table(fund_dir / "history_all_days.csv", every_day)
+        all_dates = {date.fromisoformat(r["Date"]) for r in every_day}
+        if len(all_dates) > len(dates):
+            note = (f"; every day from {daily_from(all_dates)}, month-ends before "
+                    f"(all {len(all_dates)} days are in history_all_days.csv)")
     print(f"[{fund['slug']}] history.csv {'updated' if changed else 'unchanged'}: "
-          f"{len(dates)} days, {len(rows)} rows, {span}")
+          f"{len(dates)} days, {len(rows)} rows, {span}{note}")
     return path
 
 

@@ -36,7 +36,7 @@ New to fund holdings? [docs/understanding-the-numbers.md](docs/understanding-the
 | `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
 | `data/sequoia/baseline/…2026-10-16_launch.csv` | The launch-day holdings (Oct 16, 2026). |
 | `data/sequoia/reports/` | Reports: launch day → Nov 24, and Nov 24 → Nov 27. |
-| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_workbook.py`, `test_contract.py` (run each with `python tests/<name>`). `test_contract.py` is the promise to workbooks already handed out; see "Changing things later". `excel_check.py` opens the workbook in real Excel and checks every sheet for every fund (Windows with Excel only). |
+| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_long_history.py`, `test_workbook.py`, `test_contract.py` (run each with `python tests/<name>`). `make_long_history.py` makes up years of data to try things on. `test_contract.py` is the promise to workbooks already handed out; see "Changing things later". `excel_check.py` opens the workbook in real Excel and checks every sheet for every fund (Windows with Excel only). |
 | `CLAUDE.md` | Full project context: how the data source works, decisions, and open items. |
 
 ## How fetching works
@@ -91,7 +91,7 @@ python compare_holdings.py data/sequoia/baseline/Sequoia_ETF_Holdings_2026-10-16
 
 ## history.csv (what the Excel workbook loads)
 
-`build_history.py` rebuilds `data/<fund>/history.csv` from all saved days (launch day included) on every run. It has one row per holding per day, with these columns: Date, Fund, Name, Symbol, Identifier, Group (Stock or Cash & other), Shares, Price (USD), Local Price, Market Value, Weight, Source.
+`build_history.py` rebuilds `data/<fund>/history.csv` from the saved days (launch day included) on every run. It has one row per holding per day, with these columns: Date, Fund, Name, Symbol, Identifier, Group (Stock or Cash & other), Shares, Price (USD), Local Price, Market Value, Weight, Source.
 
 Seven more columns compare each day with the saved day before it: Prev Date, Prev Shares, Fund Flow, Beyond Flows, Trade $, Price Change and Contribution. They're blank on the first saved day. A stock that was sold out gets one extra row, with Shares 0, on the day it's gone.
 
@@ -99,6 +99,10 @@ Seven more columns compare each day with the saved day before it: Prev Date, Pre
 - **Weight** is a fraction (0.0205 = 2.05%), so Excel's % format shows it correctly.
 - **Name and Symbol** use the newest spelling for each security on every day, so one stock doesn't show up under two names.
 - **Stock splits aren't trades.** In a 2-for-1 split the shares double and the price halves. `build_history.py` recognises that pair (the share count changes by a split's ratio to within 0.5%, and the price moves the opposite way by the same ratio), and works out Beyond Flows, Trade $, Price Change and Contribution as if the earlier day were already in the new shares. Shares and Prev Shares stay as the fund reported them.
+- **It stops growing after about a year.** Every copy of the workbook downloads these tables each time it opens, and nine funds add about 87,000 rows a year. So `history.csv` holds every day of the current month and the 12 months before it, and only the last day of each month before that, plus the very first saved day. A month-end row compares with the month-end before it. Trends still reach back to the first day; day-by-day detail covers the last year.
+  - Nothing is thrown away. The daily files stay, and once a fund has days that `history.csv` no longer holds, `history_all_days.csv` appears beside it with every day in one table.
+  - The number is `DAILY_MONTHS` in `build_history.py`. Change it and the next run rebuilds every fund's table, and every copy of the workbook follows at its next refresh. No workbook has to be sent out.
+  - `python tests/make_long_history.py 5` makes up five years of daily files in a folder of its own and builds the tables from them: about 110,000 rows loaded, where the full record is about 436,000. `tests/test_long_history.py` checks the result.
 - **A changed identifier isn't a sale and a purchase.** When a stock disappears and one with the same ticker and the same share count appears under a new CUSIP or SEDOL, every earlier row is listed under the new identifier, so it stays one holding.
 
 ## The Excel workbook

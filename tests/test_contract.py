@@ -9,6 +9,10 @@ refreshing, with an error only its owner sees. So these may never change:
     workbooks ignore them); none may be renamed, removed or reordered
   - what's in them: dates as YYYY-MM-DD, weights as fractions, identifiers as text
 
+What may change is how many old days history.csv holds: build_history.py keeps every day of
+about the last year and the last day of each month before that (DAILY_MONTHS), so the
+workbooks stop growing. Fewer rows is fine. Different columns is not.
+
 If this test fails, don't edit the lists below to make it pass. Change the code back, or
 add a new column next to the old one instead of replacing it.
 
@@ -85,6 +89,9 @@ for folder, ticker, _name in (f[:3] for f in funds):
             if bad:
                 break
     check(bad is None, f"{folder}: {len(rows)} rows keep the promised shape" + (f" ({bad})" if bad else ""))
+
+for path in sorted(DATA.glob("*/history_all_days.csv")):
+    check(read(path)[0][:len(COLUMNS_V2)] == COLUMNS_V2, f"{path.parent.name}: history_all_days.csv has the same columns")
 
 m_code = (ROOT / "workbook" / "powerquery" / "History.m").read_text(encoding="utf-8")
 check(BASE in m_code and '"funds.csv"' in m_code and '"/history.csv"' in m_code,

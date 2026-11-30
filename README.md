@@ -144,16 +144,17 @@ A **Fund** box at the top of Compare picks the fund. The blue tabs follow it:
 
 - **Compare:** pick any two saved days, or leave both blank for the newest two. Every holding is listed side by side with Delta and Delta% (the same math as a hand-built compare sheet), plus fund totals and fund flows. One sentence at the top says what really changed, and the rows of real buys and sells are tinted green and red.
 - **In words:** the fund's saved days as eleven plain sentences: how much it has traded, what it bought and sold most, which stocks it bought or sold on more than one day, what's new and what's gone, and where its size, cash, top-10 weight and biggest weight moves stand against the first saved day. No AI writes them. Each sentence is an Excel formula that looks numbers up and drops them into fixed wording, so the same numbers always give the same words. `workbook/expected.py` builds the same sentences in Python, and `tests/excel_check.py` compares them word for word for every fund.
+- **Lately:** what the fund has been doing over the last 30 days (or any number typed in its yellow box), where Compare only sets two days side by side. One row per stock really traded in that time, labelled Kept buying, Kept selling, New, Sold out, Bought once, Sold once or Both ways, with the days it was bought and sold, the net dollars, and shares and weight now against the start. Seven sentences above the table say the same in words, including how the last 30 days compare with the 30 before. `expected.lately()` does it again in Python.
 - **Watch list:** type tickers into the yellow boxes. Each watched stock gets a yellow name on every sheet, wherever its row moves, and the list shows which funds own it (and how much of each fund it is), the latest real change in any fund, and the net dollars all funds have bought or sold. A colour put on a cell by hand stays on the cell, not on the stock; this is the way to mark a stock.
 - **Changes:** only the real buys and sells between those two days, biggest dollar amounts first.
 - **Activity:** every real buy and sell on every saved day, newest first.
 - **Positions:** one row per stock the fund has held: times bought, times sold, net dollars, and a grid of the dollars bought or sold on each recent day. A stock being sold in stages shows as a row of red.
-- **Trends:** charts over every saved day, for one holding and for the whole fund, including estimated money into or out of the fund and dollars bought and sold.
-- **Holdings:** one day's holdings in the columns of the fund's own file (Symbol, Name, Shares Held, Net Assets %, prices, Market Value).
+- **Trends:** charts over every saved day, for one holding and for the whole fund, including estimated money into or out of the fund and dollars bought and sold. The Holding box keeps its stock when another fund is picked: if that fund holds it too the charts stay on it, and if not the box turns red and the sheet says which stock it's showing instead.
+- **Holdings:** one day's holdings in the columns of the fund's own file (Symbol, Name, Shares Held, Net Assets %, prices, Market Value), with links to that day's saved file in this repo, to all of that fund's files, and to the fund's own website, and what the day's weights add up to.
 
 The green tabs look across every fund at once:
 
-- **All funds:** one row per fund: newest day, size, number of stocks, top-10 weight, cash, biggest holding, and what it did on its newest day, in words.
+- **All funds:** one row per fund: newest day, size, number of stocks, top-10 weight, cash, biggest holding, how many real changes it made in its last 30 days and the dollars bought and sold, and what it did on its newest day, in words.
 - **All activity:** every real buy and sell of every fund in one list, newest first.
 - **Shared holdings:** stocks that two or more funds own, with each fund's weight, and which funds really bought or sold each one in the last 30 days. As of Nov 27, 2026, 52 stocks are shared, and Amazon and Meta are each owned by 8 of the 9 funds.
 
@@ -178,7 +179,7 @@ The built-in sheets are locked, with no password, so that something typed under 
 
 `python workbook/expected.py 2026-11-10 2026-11-16` prints the same numbers from plain Python, and works for any two days.
 
-On Windows with desktop Excel, `py tests\excel_check.py` does this check for you: it builds the workbook, opens it in Excel, picks each fund in turn, and compares every sheet with the Python math. It also builds a made-up fund with a 2-for-1 stock split, since no real fund has had one yet. It was first run on Nov 29, 2026 (Excel 16.0, Microsoft 365) and passes for all nine funds.
+On Windows with desktop Excel, `py tests\excel_check.py` does this check for you: it builds the workbook, opens it in Excel, picks each fund in turn, and compares every sheet with the Python math. It also adds a made-up tenth fund to the data without telling the workbook, to prove that a fund added later shows up and works after a refresh, and builds a made-up fund with a 2-for-1 stock split, since no real fund has had one yet. It was first run on Nov 29, 2026 (Excel 16.0, Microsoft 365) and passes for all nine funds.
 
 **Rebuilding the workbook** is only needed when its design changes, not for new data. On Windows with Excel, three steps:
 
@@ -260,7 +261,7 @@ Add an entry to `FUNDS` at the top of `fetch_holdings.py`:
 
 A fund in a layout none of the readers knows needs a new reader: a function that takes the download as text and returns the as-of date and one row per holding. Add a real download to `tests/fixtures/other_funds/` and a few checks to `tests/test_convert.py`. Before trusting the dates of a new source, compare a few of its prices with a file whose date is certain: two of the six layouts here turned out to be dated a trading day late.
 
-Nothing else changes. The fund gets its own folder under `data/`, is added to `data/funds.csv`, and appears in the workbook's Fund box the next time the workbook is refreshed. (Its full name appears after the workbook is rebuilt; until then it's listed by ticker.)
+Nothing else changes. The fund gets its own folder under `data/`, is added to `data/funds.csv`, and appears in the workbook's Fund box the next time the workbook is refreshed. Until the workbook is rebuilt it's listed by its ticker, and its links on Holdings go to the `data` folder instead of to its own files; everything else works. `tests/excel_check.py` checks exactly this with a made-up fund. (Before workbook version 6 it didn't work: the new fund showed as `#VALUE!` in the Fund box.)
 
 Other funds that were checked on Nov 29, 2026 and can be fetched without a browser, but aren't added: Jensen (JGRW), Polen, Motley Fool (TMFG), GMO (QLTY), T. Rowe Price (TCAF), Capital Group (CGGR, CGDV), Baron (RONB), and the sister funds of the ones above (OAKI, DFNL, BASG, GQGG and others). ARK's files are also reachable, but its robots.txt asks crawlers to stay away, so it's left out.
 

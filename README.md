@@ -28,6 +28,7 @@ New to fund holdings? [docs/understanding-the-numbers.md](docs/understanding-the
 | `workbook/ETF Holdings.xlsx` | **The Excel workbook**, for all funds. It loads the data by itself; see below. |
 | `workbook/build_workbook.py`, `expected.py`, `powerquery/` | Builds the workbook, checks its math, and holds its Power Query. |
 | `docs/understanding-the-numbers.md` | What every formula means, with worked examples. |
+| `workbook/TODO.md` | Workbook fixes that are known but not made yet, because each has to be checked in real Excel. |
 | `data/<fund>/` | One folder per fund: its daily files, `history.csv`, reports, and for converted funds `raw/` (each download exactly as the fund served it). |
 | `data/funds.csv` | The list of funds that have data. The workbook reads it to know which funds to load. |
 | `data/sequoia/backfill/` | Five days copied by hand before the fetcher ran (Nov 2, 3, 10, 16, 19). |
@@ -97,6 +98,8 @@ Seven more columns compare each day with the saved day before it: Prev Date, Pre
 - **Price (USD)** is Market Value ÷ Shares. Use it for returns. For foreign stocks, the file's own price (**Local Price**) is in the local currency: Universal Music is in euros, while its market value is in dollars. The launch-day file has no price column at all.
 - **Weight** is a fraction (0.0205 = 2.05%), so Excel's % format shows it correctly.
 - **Name and Symbol** use the newest spelling for each security on every day, so one stock doesn't show up under two names.
+- **Stock splits aren't trades.** In a 2-for-1 split the shares double and the price halves. `build_history.py` recognises that pair (the share count changes by a split's ratio to within 0.5%, and the price moves the opposite way by the same ratio), and works out Beyond Flows, Trade $, Price Change and Contribution as if the earlier day were already in the new shares. Shares and Prev Shares stay as the fund reported them.
+- **A changed identifier isn't a sale and a purchase.** When a stock disappears and one with the same ticker and the same share count appears under a new CUSIP or SEDOL, every earlier row is listed under the new identifier, so it stays one holding.
 
 ## The Excel workbook
 

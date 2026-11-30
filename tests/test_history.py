@@ -16,6 +16,7 @@ for name in ("fetch_holdings.py", "compare_holdings.py", "build_history.py"):
     shutil.copy(ROOT / name, work)
 sys.path.insert(0, str(work))
 import build_history as bh  # noqa: E402
+import compare_holdings as ch  # noqa: E402
 
 
 def check(cond, msg):
@@ -110,6 +111,45 @@ check(src["2026-11-19"] == {"Hand copy"}, "a hand-copied day is included and mar
 check(src["2026-11-25"] == {"Fund file"} and
       next(r for r in rows if r["Date"] == "2026-11-25" and r["Identifier"] == "016255101")["Shares"] == "900000",
       "when both exist for a date, the fund file wins")
+
+# A stock split is not a trade and not a price drop. Align: 900,000 shares become 1,800,000
+# and the price halves (same market value), with nothing else changing.
+day = lambda rows, date_: [r for r in rows if r["Date"] == date_]
+align = lambda rows, date_: next(r for r in day(rows, date_) if r["Symbol"] == "ALGN")
+split_day = csv_1125.replace("as of 11/25/2026", "as of 11/30/2026").replace("900000.0000000", "1800000.0000000")
+(d / "Sequoia_ETF_Holdings_2026-11-30.csv").write_bytes(split_day.encode())
+check(bh.main() == 0, "build with a split day runs")
+rows = list(csv.DictReader(path.read_text(encoding="utf-8").splitlines()))
+a = align(rows, "2026-11-30")
+check(a["Prev Shares"] == "900000" and a["Shares"] == "1800000", "a 2-for-1 split: shares are listed as the fund reported them")
+check(abs(num(a, "Beyond Flows")) < 1e-9 and abs(num(a, "Trade $")) < 1e-3 and abs(num(a, "Price Change")) < 1e-9
+      and abs(num(a, "Contribution")) < 1e-9 and abs(num(a, "Fund Flow")) < 1e-9,
+      "but it counts as no trade, no price change and no fund flow")
+check(bh.split_factor(100, 200, 50, 50) == 1 and bh.split_factor(100, 100, 50, 25) == 1 and bh.split_factor(100, 196, 50, 25) == 1,
+      "doubling the shares at the same price is a purchase, a halved price alone is a price drop, and 96% more shares is no split")
+check(bh.split_factor(1000, 99.8, 2, 19.1, -0.002) == 0.1 and bh.split_factor(300, 450, 60, 41) == 1.5,
+      "reverse splits and 3-for-2 splits are recognised")
+
+# A company whose identifier changes (same ticker, same shares) stays one holding.
+new_id = split_day.replace("as of 11/30/2026", "as of 12/1/2026").replace("016255101", "G0R21B104")
+(d / "Sequoia_ETF_Holdings_2026-12-01.csv").write_bytes(new_id.encode())
+check(bh.main() == 0, "build with a changed identifier runs")
+rows = list(csv.DictReader(path.read_text(encoding="utf-8").splitlines()))
+ids = {r["Identifier"] for r in rows if r["Symbol"] == "ALGN"}
+check(ids == {"G0R21B104"}, "every day's row for the stock is listed under the new identifier")
+a = align(rows, "2026-12-01")
+check(a["Prev Shares"] == "1800000" and abs(num(a, "Beyond Flows")) < 1e-9 and
+      not any(r["Shares"] == "0" for r in day(rows, "2026-12-01")),
+      "so it is not shown as one stock sold out and another bought")
+other = new_id.replace("as of 12/1/2026", "as of 12/2/2026").replace("G0R21B104, ALGN US", "G0R21B104, ALGX US")
+check(bh.id_changes({1: ch.read_holdings(d / "Sequoia_ETF_Holdings_2026-11-30.csv")[1],
+                     2: {k: h for k, h in ch.read_holdings(d / "Sequoia_ETF_Holdings_2026-12-01.csv")[1].items()}}) ==
+      {"016255101": "G0R21B104"}, "the change is found between the two days")
+(d / "other.tmp").write_text(other, encoding="utf-8", newline="")
+check(bh.id_changes({1: ch.read_holdings(d / "Sequoia_ETF_Holdings_2026-11-30.csv")[1],
+                     2: ch.read_holdings(d / "other.tmp")[1]}) == {},
+      "a different ticker with a different identifier is a different stock")
+(d / "other.tmp").unlink()
 
 # One fund's unreadable file must not stop the other funds, or take a fund out of the workbook.
 k = work / "data" / "kovitz"

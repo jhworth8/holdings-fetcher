@@ -55,6 +55,17 @@ saved day). They're what the workbook's Activity sheet and money-flow charts rea
 A stock that was held on Prev Date and is gone today gets one extra row on the day it
 disappears, with Shares 0, so its sale has a row of its own.
 
+Two things that look like trades and aren't are taken out (see split_factor and
+id_changes below):
+    Stock splits  In a 10-for-1 split the share count goes up tenfold and the price drops
+                  to a tenth. Beyond Flows, Trade $, Price Change and Contribution are
+                  worked out as if the earlier day were already in the new shares, so a
+                  split shows as no trade and no price drop. Shares and Prev Shares stay
+                  as the fund reported them
+    New IDs       When a company's CUSIP or SEDOL changes and nothing else does, its
+                  earlier rows are listed under the new identifier, so it stays one
+                  holding and doesn't show as one stock sold out and another bought
+
 The table is rebuilt from the saved daily files on every run, so it can't drift from
 them. The file is rewritten only when its contents change.
 
@@ -73,6 +84,92 @@ COLUMNS = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
            "Shares", "Price (USD)", "Local Price", "Market Value", "Weight", "Source",
            "Prev Date", "Prev Shares", "Fund Flow", "Beyond Flows", "Trade $",
            "Price Change", "Contribution"]
+
+
+# A split multiplies the share count by one of these (or divides, for a reverse split), and
+# divides the price by the same number. The share count has to match almost exactly; the
+# price gets more room, because it also moved with the market since the earlier day.
+SPLIT_FACTORS = [1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 100]
+SPLIT_SHARES_WITHIN = 0.005     # untraded stocks follow fund flows to within 0.1% on 93% of days
+SPLIT_PRICE_WITHIN = 0.20
+ID_CHANGE_SHARES_WITHIN = 0.02
+
+
+def split_factor(d, e, po, pn, flow=0.0):
+    """New shares per old share, if going from d shares at price po to e shares at price pn
+    is a stock split (2.0 for 2-for-1, 0.1 for a 1-for-10 reverse split); otherwise 1.0.
+
+    It takes both halves to call it a split: the share count changed by a split's ratio, and
+    the price moved the opposite way by the same ratio. A real purchase doubles the shares
+    without halving the price; a crash halves the price without doubling the shares."""
+    if not (d and e and po and pn and d > 0 and e > 0 and po > 0 and pn > 0):
+        return 1.0
+    shares, price = (e / d) / (1 + flow), pn / po
+    for up in SPLIT_FACTORS:
+        for f in (float(up), 1 / up):
+            if abs(shares / f - 1) < SPLIT_SHARES_WITHIN and abs(price * f - 1) < SPLIT_PRICE_WITHIN:
+                return f
+    return 1.0
+
+
+def fund_flow(pairs):
+    """The across-the-board share change: the median of new shares / old shares, minus 1,
+    over (old shares, new shares, old price, new price) of the stocks held on both days.
+    A stock that split is counted in its new shares, so it doesn't pull the median."""
+    pairs = [x for x in pairs if (x[0] or 0) > 0 and (x[1] or 0) > 0]
+    if not pairs:
+        return 0.0
+    rough = statistics.median(e / d for d, e, po, pn in pairs) - 1
+    return statistics.median(e / (d * split_factor(d, e, po, pn, rough)) for d, e, po, pn in pairs) - 1
+
+
+def id_changes(by_date):
+    """{old identifier: new identifier} for holdings whose ID changed and nothing else did.
+
+    Between two saved days in a row: one stock is gone, one stock is new, they have the same
+    ticker, and the share count is the same once fund flows are taken out. That's a company
+    whose CUSIP or SEDOL was reissued (a merger, a move to another country), not a sale and
+    a purchase."""
+    is_stock = lambda h: not ch.is_cash_like(h) and (h["shares"] or 0) > 0
+    changed, dates = {}, sorted(by_date)
+    for before, after in zip(dates, dates[1:]):
+        prev, day = by_date[before], by_date[after]
+        flow = fund_flow([(prev[k]["shares"], h["shares"], None, None)
+                          for k, h in day.items() if k in prev and is_stock(h) and is_stock(prev[k])])
+        gone = [k for k, h in prev.items() if k not in day and is_stock(h) and h["symbol"]]
+        new = [k for k, h in day.items() if k not in prev and is_stock(h) and h["symbol"]]
+        for g in gone:
+            same = [n for n in new if day[n]["symbol"].upper() == prev[g]["symbol"].upper()]
+            if len(same) == 1 and same[0] not in changed.values():
+                ratio = day[same[0]]["shares"] / prev[g]["shares"] / (1 + flow)
+                if abs(ratio - 1) < ID_CHANGE_SHARES_WITHIN:
+                    changed[g] = same[0]
+    return changed
+
+
+def with_newest_ids(by_date):
+    """List every day's holdings under their newest identifier (see id_changes)."""
+    changed = id_changes(by_date)
+    if not changed:
+        return by_date
+
+    def newest(key):
+        seen = set()
+        while key in changed and key not in seen:
+            seen.add(key)
+            key = changed[key]
+        return key
+
+    out = {}
+    for as_of, holdings in by_date.items():
+        out[as_of] = {}
+        for key, h in holdings.items():
+            to = newest(key)
+            if to != key and to not in holdings:
+                h = dict(h, identifier=to)
+                key = to
+            out[as_of][key] = h
+    return out
 
 
 def num(x):
@@ -100,6 +197,7 @@ def history_rows(fund):
             raise ValueError(f"{path}: couldn't tell which date this file is for")
         by_date[as_of] = holdings
         source[as_of] = "Hand copy" if path.parent.name == "backfill" else "Fund file"
+    by_date = with_newest_ids(by_date)
 
     newest_spelling = {}
     for as_of in sorted(by_date):
@@ -141,9 +239,8 @@ def add_changes(day, prev, prev_date, as_of, source):
     `prev`, the saved day before it. Adds a Shares-0 row for each stock that was sold out.
     This is the same math as the workbook's Compare sheet and workbook/expected.py."""
     is_stock = lambda r: r["Group"] == "Stock"
-    ratios = [r["Shares"] / prev[k]["Shares"] for k, r in day.items()
-              if is_stock(r) and k in prev and (prev[k]["Shares"] or 0) > 0 and (r["Shares"] or 0) > 0]
-    flow = statistics.median(ratios) - 1 if ratios else 0.0
+    flow = fund_flow([(prev[k]["Shares"], r["Shares"], prev[k]["Price (USD)"], r["Price (USD)"])
+                      for k, r in day.items() if is_stock(r) and k in prev])
 
     for key, old in prev.items():
         if key not in day and is_stock(old) and (old["Shares"] or 0) > 0:
@@ -161,6 +258,8 @@ def add_changes(day, prev, prev_date, as_of, source):
         if not is_stock(r):
             continue
         po, pn = (old or {}).get("Price (USD)") or 0, r["Price (USD)"] or 0
+        split = split_factor(d, e, po, pn, flow)
+        d, po = d * split, po / split         # the earlier day, in today's shares
         if d > 0 and e > 0:
             r["Beyond Flows"] = (e / d) / (1 + flow) - 1
         r["Trade $"] = (e - d * (1 + flow)) * (pn if pn > 0 else po)

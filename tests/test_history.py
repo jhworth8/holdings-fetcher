@@ -129,6 +129,20 @@ check(bh.split_factor(100, 200, 50, 50) == 1 and bh.split_factor(100, 100, 50, 2
       "doubling the shares at the same price is a purchase, a halved price alone is a price drop, and 96% more shares is no split")
 check(bh.split_factor(1000, 99.8, 2, 19.1, -0.002) == 0.1 and bh.split_factor(300, 450, 60, 41) == 1.5,
       "reverse splits and 3-for-2 splits are recognised")
+# What really happened: GQG sold a third of its Eli Lilly between Oct 1 and Nov 27, 2026 (fund
+# flow -17.3%) while the price rose 21%. That's a sale, not a 2-for-3 reverse split.
+check(bh.split_factor(12626, 6963, 1149.85, 1392.38, -0.17318, days_apart=57) == 1 and
+      bh.split_factor(12626, 6963, 1149.85, 1392.38, -0.17318) == 1,
+      "selling a third of a stock that rose 21% is a sale, not a reverse split")
+check(bh.split_factor(100, 150, 60, 45, days_apart=30) == 1 and bh.split_factor(100, 150, 60, 45) == 1,
+      "buying half again of a stock that fell 25% is a purchase, not a 3-for-2 split")
+check(bh.split_factor(100, 1000, 500, 44, days_apart=30) == 10 and bh.split_factor(100, 1000, 500, 44) == 1,
+      "a 10-for-1 split is still recognised across a gap of weeks, where the price has drifted more")
+# Split Adj: what puts each day's shares in today's shares. 2 before the 2-for-1 split, 1 from it on.
+adj = {r["Date"]: r["Split Adj"] for r in rows if r["Symbol"] == "ALGN"}
+check(adj["2026-11-30"] == "1" and all(v == "2" for day_, v in adj.items() if day_ < "2026-11-30") and len(adj) > 2,
+      "Split Adj is 2 on every day before the split and 1 from the split day on")
+check({r["Split Adj"] for r in rows if r["Symbol"] != "ALGN"} == {"1"}, "and 1 for every stock that didn't split")
 
 # A company whose identifier changes (same ticker, same shares) stays one holding.
 new_id = split_day.replace("as of 11/30/2026", "as of 12/1/2026").replace("016255101", "G0R21B104")

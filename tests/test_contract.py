@@ -35,6 +35,10 @@ COLUMNS_V1 = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
 # "ETF Holdings.xlsx" reads these from every fund's history.csv ...
 COLUMNS_V2 = COLUMNS_V1 + ["Prev Date", "Prev Shares", "Fund Flow", "Beyond Flows", "Trade $",
                            "Price Change", "Contribution"]
+# The workbook from version 3 on (Nov 29, 2026) also reads this one. Its query asks for its
+# columns by name and takes a missing one as blank, so the order after V2 no longer matters
+# to it, but keep adding at the end for the older copies.
+COLUMNS_V3 = COLUMNS_V2 + ["Split Adj"]
 # ... and these from data/funds.csv.
 FUND_COLUMNS = ["Folder", "Fund", "Name"]
 BASE = "https://raw.githubusercontent.com/jhworth8/holdings-fetcher/main/data/"
@@ -52,7 +56,7 @@ def read(path):
     return rows[0], rows[1:]
 
 
-check(bh.COLUMNS[:len(COLUMNS_V2)] == COLUMNS_V2,
+check(bh.COLUMNS[:len(COLUMNS_V3)] == COLUMNS_V3,
       "build_history.py still writes the columns workbooks read, in the same order (new ones only at the end)")
 
 head, funds = read(DATA / "funds.csv")

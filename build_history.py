@@ -70,7 +70,12 @@ id_changes below):
                   to a tenth. Beyond Flows, Trade $, Price Change and Contribution are
                   worked out as if the earlier day were already in the new shares, so a
                   split shows as no trade and no price drop. Shares and Prev Shares stay
-                  as the fund reported them
+                  as the fund reported them. A split is recognised once, between the two
+                  saved days it happened between, and written down in one more column:
+    Split Adj     what to multiply that day's Shares by (and divide its price by) to put
+                  them in today's shares: 1 unless the stock has split since that day, 10
+                  on every day before a 10-for-1 split. With it, any two days can be
+                  compared exactly, however far apart, without guessing at splits again
     New IDs       When a company's CUSIP or SEDOL changes and nothing else does, its
                   earlier rows are listed under the new identifier, so it stays one
                   holding and doesn't show as one stock sold out and another bought
@@ -93,7 +98,7 @@ import fetch_holdings as fh
 COLUMNS = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
            "Shares", "Price (USD)", "Local Price", "Market Value", "Weight", "Source",
            "Prev Date", "Prev Shares", "Fund Flow", "Beyond Flows", "Trade $",
-           "Price Change", "Contribution"]
+           "Price Change", "Contribution", "Split Adj"]
 
 
 # history.csv holds every saved day of the current month and this many months before it;
@@ -120,32 +125,47 @@ def days_to_keep(dates):
 
 
 # A split multiplies the share count by one of these (or divides, for a reverse split), and
-# divides the price by the same number. The share count has to match almost exactly; the
-# price gets more room, because it also moved with the market since the earlier day.
-SPLIT_FACTORS = [1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 100]
+# divides the price by the same number. The share count has to match almost exactly. The
+# price gets some room, because it also moved with the market since the earlier day, but
+# not much: managers do sell "a third" or add "half again", and a stock they trim after it
+# has run up 20% must not pass for a reverse split. (That happened: GQG sold a third of its
+# Eli Lilly between Oct 1 and Nov 27, 2026 while the price rose 21%, and a looser rule
+# called it a 2-for-3 reverse split.)
+SPLIT_FACTORS = [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 100]    # and 1-for-N of each
+SPLIT_FACTORS_FORWARD_ONLY = [1.5, 2.5]     # 3-for-2 and 5-for-2 happen; 2-for-3 doesn't
 SPLIT_SHARES_WITHIN = 0.005     # untraded stocks follow fund flows to within 0.1% on 93% of days
-SPLIT_PRICE_WITHIN = 0.20
+SPLIT_PRICE_WITHIN = 0.10       # for saved days up to a week apart
+SPLIT_PRICE_WITHIN_GAP = 0.20   # for saved days further apart (whole-number splits only)
 ID_CHANGE_SHARES_WITHIN = 0.02
 
 
-def split_factor(d, e, po, pn, flow=0.0):
+def split_factor(d, e, po, pn, flow=0.0, days_apart=1):
     """New shares per old share, if going from d shares at price po to e shares at price pn
     is a stock split (2.0 for 2-for-1, 0.1 for a 1-for-10 reverse split); otherwise 1.0.
 
     It takes both halves to call it a split: the share count changed by a split's ratio, and
     the price moved the opposite way by the same ratio. A real purchase doubles the shares
-    without halving the price; a crash halves the price without doubling the shares."""
+    without halving the price; a crash halves the price without doubling the shares.
+
+    `days_apart` is how many calendar days separate the two saved days. Over a longer gap
+    the price has had more time to drift, so it gets more room, but only for whole-number
+    splits: with a fractional one (3-for-2), a real trade plus an ordinary price move over
+    a few weeks comes too close."""
     if not (d and e and po and pn and d > 0 and e > 0 and po > 0 and pn > 0):
         return 1.0
     shares, price = (e / d) / (1 + flow), pn / po
-    for up in SPLIT_FACTORS:
-        for f in (float(up), 1 / up):
-            if abs(shares / f - 1) < SPLIT_SHARES_WITHIN and abs(price * f - 1) < SPLIT_PRICE_WITHIN:
-                return f
+    near = days_apart <= 7
+    candidates = [(float(up), SPLIT_PRICE_WITHIN if near else SPLIT_PRICE_WITHIN_GAP) for up in SPLIT_FACTORS]
+    candidates += [(1 / up, within) for up, within in candidates]
+    if near:
+        candidates += [(up, SPLIT_PRICE_WITHIN) for up in SPLIT_FACTORS_FORWARD_ONLY]
+    for f, within in candidates:
+        if abs(shares / f - 1) < SPLIT_SHARES_WITHIN and abs(price * f - 1) < within:
+            return f
     return 1.0
 
 
-def fund_flow(pairs):
+def fund_flow(pairs, days_apart=1):
     """The across-the-board share change: the median of new shares / old shares, minus 1,
     over (old shares, new shares, old price, new price) of the stocks held on both days.
     A stock that split is counted in its new shares, so it doesn't pull the median."""
@@ -153,7 +173,20 @@ def fund_flow(pairs):
     if not pairs:
         return 0.0
     rough = statistics.median(e / d for d, e, po, pn in pairs) - 1
-    return statistics.median(e / (d * split_factor(d, e, po, pn, rough)) for d, e, po, pn in pairs) - 1
+    return statistics.median(e / (d * split_factor(d, e, po, pn, rough, days_apart))
+                             for d, e, po, pn in pairs) - 1
+
+
+def add_split_adj(rows, splits):
+    """Fill Split Adj on every row: the product of the splits that happened after that row's
+    day. `splits` is {day: {identifier: factor}}, as found between saved days in a row."""
+    for r in rows:
+        day, adj = date.fromisoformat(r["Date"]), 1.0
+        for when, factors in splits.items():
+            if when > day and r["Identifier"] in factors:
+                adj *= factors[r["Identifier"]]
+        r["Split Adj"] = adj
+    return rows
 
 
 def id_changes(by_date):
@@ -286,9 +319,10 @@ def history_tables(fund):
 
     every_day, keep = sorted(by_date), days_to_keep(by_date)
     all_rows, splits = table(every_day)
+    add_split_adj(all_rows, splits)
     if keep == every_day:
         return all_rows, all_rows
-    return table(keep, splits)[0], all_rows
+    return add_split_adj(table(keep, splits)[0], splits), all_rows
 
 
 def add_changes(day, prev, prev_date, as_of, source, splits=None):
@@ -303,8 +337,9 @@ def add_changes(day, prev, prev_date, as_of, source, splits=None):
     held = [(k, prev[k]["Shares"], r["Shares"], prev[k]["Price (USD)"], r["Price (USD)"])
             for k, r in day.items() if is_stock(r) and k in prev]
     if splits is None:
-        flow = fund_flow([x[1:] for x in held])
-        splits = {k: split_factor(d, e, po, pn, flow) for k, d, e, po, pn in held}
+        apart = (as_of - prev_date).days
+        flow = fund_flow([x[1:] for x in held], apart)
+        splits = {k: split_factor(d, e, po, pn, flow, apart) for k, d, e, po, pn in held}
     else:
         ratios = [e / (d * splits.get(k, 1.0)) for k, d, e, po, pn in held if (d or 0) > 0 and (e or 0) > 0]
         flow = statistics.median(ratios) - 1 if ratios else 0.0

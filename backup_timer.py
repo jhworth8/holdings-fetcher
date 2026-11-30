@@ -149,6 +149,8 @@ def start_fetch(branch, report_problems):
 def report(body, repo):
     """Put `body` where the repository's owner is told about it: one open issue, added to
     with a comment each time, so a problem that lasts a week is one issue and not fourteen."""
+    # Naming the owner makes GitHub notify them even if they don't watch the repository.
+    body = f"{body.rstrip()}\n\n@{repo.split('/')[0]}: the hourly fetch wrote this, so that you are told."
     issues = json.loads(gh("issue", "list", "--repo", repo, "--state", "open", "--limit", "100",
                            "--json", "number,title"))
     number = next((i["number"] for i in issues if i["title"] == ISSUE_TITLE), None)

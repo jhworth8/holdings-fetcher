@@ -60,7 +60,7 @@ On GitHub, a problem doesn't stop the run: the other funds, the reports and the 
 
 ### When GitHub's timer doesn't fire
 
-GitHub starts scheduled runs when it gets to them. Usually that's a few minutes late. Sometimes it skips one. On a new repository it can stay silent for hours or days: this one's timer didn't start a single run in its first evening. A day that no run catches is gone for good, so the fetch doesn't rely on that timer alone.
+GitHub starts scheduled runs when it gets to them. Usually that's a few minutes late. Sometimes it skips one. On a new repository it can stay silent for hours or days: this one's timer started its first run 13 hours after the repository was created. A day that no run catches is gone for good, so the fetch doesn't rely on that timer alone.
 
 Every run ends by setting two backup timers on GitHub: one for 90 minutes and one for 6 hours. When a timer rings, it starts a run only if none has started in the meantime (in the last 80 minutes for the first, in the last 2 hours for the second).
 
@@ -72,9 +72,19 @@ The waiting uses nothing: each timer is a GitHub "environment" with a wait timer
 
 A run that a timer starts keeps quiet about problems, like the other hourly runs, except the first one after 8:17 AM and after 6:17 PM Eastern. GitHub emails about a failed run only to the person who started it, and nobody started these. So that run also puts the problem in an issue on the repository, titled "The holdings fetch needs a look". GitHub emails you about issues on a repository you watch, which you do by default for one you created. Later reports are added to the same issue as comments; close it once the problem is fixed.
 
-What this doesn't cover: if GitHub's timer is silent and the 90-minute and 6-hour timers are all lost too (GitHub Actions down for most of a day, say), nothing is left to start a run until someone clicks **Run workflow**. The workbook's bar turns red when its newest day is old.
+What this doesn't cover: if GitHub's timer is silent and the 90-minute and 6-hour timers are all lost too (GitHub Actions down for most of a day, say), nothing is left to start a run until someone clicks **Run workflow**. The workbook's bar turns red when its newest day is old, and the outside alert below emails you.
 
 To switch the backup timer off, open the **Actions** tab, pick **Backup timer**, and choose **Disable workflow** from the "…" menu. `backup_timer.py` explains the rule in full, and `tests/test_backup_timer.py` plays it out over pretend months with GitHub's timer working, flaky and dead.
+
+### An outside alert, for when nothing runs at all
+
+Everything above runs on GitHub, so there is one thing it can't report: no run at all. That takes GitHub's timer staying silent and the backup timers being lost, GitHub Actions being down for most of a day, or an edit that breaks the workflow file. For that case each run can check in with a monitor outside GitHub, and the monitor emails you when the check-ins stop. It does nothing until you give it an address:
+
+1. Make a free account at https://healthchecks.io. Its free plan covers 20 checks and this uses one. Any "heartbeat" monitor that gives you an address to call works the same way.
+2. Open the check it makes for you. Set **Period** to 2 hours and **Grace** to 4 hours, so it emails after about 6 hours with no run. Copy the check's ping address.
+3. On GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**. Name it `HEARTBEAT_URL` and paste the address. From a terminal, `gh secret set HEARTBEAT_URL` does the same and asks for the address.
+
+The next run checks in (its step "Check in with the outside monitor" stops being skipped) and the check turns green. The address is kept as a secret because anyone who has it can check in.
 
 ### The other funds' layouts
 
@@ -195,6 +205,7 @@ GitHub runs it every morning even if no computer is on, so no day gets missed.
    ```
 
    Wait timers are free on public repos. If one is missing, the timer's run fails and says so in an issue.
+5. Optional: set up the outside alert, which emails you if no run happens at all. See "An outside alert, for when nothing runs at all".
 
 It runs once an hour, at 17 minutes past. Each file is up for about 24 hours, and GitHub sometimes starts a scheduled run late or skips one, so a day is lost only if every try that day fails. A run that finds nothing new saves and commits nothing, apart from one log-only commit a day that shows the schedule is alive. Each run takes well under a minute for all nine funds. This repo is public, and GitHub doesn't charge or count minutes for Actions on public repos. (A private repo gets 2,000 free minutes a month; hourly runs would use about 750 of them.) When a run fails, GitHub emails whoever last edited the schedule lines in the workflow file.
 

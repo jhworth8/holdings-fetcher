@@ -241,4 +241,13 @@ check("github.ref == 'refs/heads/main' || inputs.backup != ''" in fetch_yml,
 for yml, name in ((fetch_yml, "fetch"), (timer_yml, "backup timer")):
     check(re.search(r"^  actions: write", yml, re.M) and re.search(r"^  issues: write", yml, re.M),
           f"the {name} workflow may start runs and open an issue")
+
+# The outside alert: a check-in at the end of each run, to an address kept as a secret.
+step = fetch_yml.split("- name: Check in with the outside monitor")[1].split("- name:")[0]
+check("env.HEARTBEAT_URL != ''" in step and "github.ref == 'refs/heads/main'" in step and "continue-on-error: true" in step,
+      "the check-in runs only when an address is set, only on main, and can't fail the run")
+check(fetch_yml.count("secrets.HEARTBEAT_URL") == 1 and not re.search(r"https?://[^\s\"]*(hc-ping|healthchecks)", fetch_yml),
+      "the monitor's address comes from a secret and is never written in the file")
+check(fetch_yml.index("Check in with the outside monitor") < fetch_yml.index("- name: Report problems"),
+      "the check-in comes before the step that may fail the run")
 print("\nAll backup timer tests passed.")

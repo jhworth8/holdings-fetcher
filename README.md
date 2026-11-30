@@ -151,7 +151,7 @@ A **Fund** box at the top of Compare picks the fund. The blue tabs follow it:
 - **Changes:** only the real buys and sells between those two days, biggest dollar amounts first.
 - **Activity:** every real buy and sell on every saved day, newest first.
 - **Positions:** one row per stock the fund has held: times bought, times sold, net dollars, and a grid of the dollars bought or sold on each recent day. A stock being sold in stages shows as a row of red.
-- **Trends:** charts over every saved day, for one holding and for the whole fund, including estimated money into or out of the fund and dollars bought and sold. The Holding box keeps its stock when another fund is picked: if that fund holds it too the charts stay on it, and if not the box turns red and the sheet says which stock it's showing instead.
+- **Trends:** charts over every saved day, for one holding and for the whole fund, including estimated money into or out of the fund and dollars bought and sold. Each chart's title gives the newest number and the first one shown, the newest dot carries its number, and resting the mouse on any dot shows what it is, its day and its value. The Holding box keeps its stock when another fund is picked: if that fund holds it too the charts stay on it, and if not the box turns red and the sheet says which stock it's showing instead.
 - **Holdings:** one day's holdings in the columns of the fund's own file (Symbol, Name, Shares Held, Net Assets %, prices, Market Value), with links to that day's saved file in this repo, to all of that fund's files, and to the fund's own website, and what the day's weights add up to.
 
 The green tabs look across every fund at once:

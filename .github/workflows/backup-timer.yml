@@ -1,0 +1,56 @@
+name: Backup timer
+
+# Starts a fetch when GitHub's own timer hasn't.
+#
+# GitHub's timer (the "schedule" lines in fetch-holdings.yml) is best effort: it runs late,
+# it sometimes skips a run, and on a new repository it can stay silent for hours or days.
+# A day that no run catches is gone for good. So every fetch run ends by starting this
+# workflow twice, once for each wait below. GitHub holds each one for that long (the wait
+# timer of the environment with the same name; no machine runs while it waits), and when
+# the wait is over, backup_timer.py looks at when a fetch last started:
+#
+#   backup-timer-90-min    starts a fetch if none has started in the last 80 minutes
+#   backup-timer-6-hours   starts a fetch if none has started in the last 2 hours
+#
+# While GitHub's timer works, a newer fetch has always started by then and this does
+# nothing. The full explanation is at the top of backup_timer.py.
+#
+# To switch it off: Actions page, "Backup timer", the "..." menu, Disable workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      timer:
+        description: "Which wait. A fetch run starts one of each; there's no need to start one by hand."
+        type: choice
+        default: backup-timer-90-min
+        options:
+          - backup-timer-90-min
+          - backup-timer-6-hours
+
+run-name: Backup timer (${{ inputs.timer }})
+
+permissions:
+  actions: write    # to see when a fetch last started, and to start one
+  contents: read
+  issues: write     # to say so in an issue if the timer itself is broken
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ inputs.timer }}   # the wait is this environment's wait timer
+      deployment: false           # it's a timer, not a deployment: keep it off the repository's Deployments list
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: backup_timer.py
+          sparse-checkout-cone-mode: false
+
+      - name: Start a fetch if none has started in the meantime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIMER: ${{ inputs.timer }}
+          ALARM_CRON: "17 13,23 * * *"   # must match ALARM_CRON in fetch-holdings.yml, character for character
+        run: python3 backup_timer.py

@@ -143,6 +143,7 @@ Seven more columns compare each day with the saved day before it: Prev Date, Pre
 A **Fund** box at the top of Compare picks the fund. The blue tabs follow it:
 
 - **Compare:** pick any two saved days, or leave both blank for the newest two. Every holding is listed side by side with Delta and Delta% (the same math as a hand-built compare sheet), plus fund totals and fund flows. One sentence at the top says what really changed, and the rows of real buys and sells are tinted green and red.
+- **In words:** the fund's saved days as eleven plain sentences: how much it has traded, what it bought and sold most, which stocks it bought or sold on more than one day, what's new and what's gone, and where its size, cash, top-10 weight and biggest weight moves stand against the first saved day. No AI writes them. Each sentence is an Excel formula that looks numbers up and drops them into fixed wording, so the same numbers always give the same words. `workbook/expected.py` builds the same sentences in Python, and `tests/excel_check.py` compares them word for word for every fund.
 - **Changes:** only the real buys and sells between those two days, biggest dollar amounts first.
 - **Activity:** every real buy and sell on every saved day, newest first.
 - **Positions:** one row per stock the fund has held: times bought, times sold, net dollars, and a grid of the dollars bought or sold on each recent day. A stock being sold in stages shows as a row of red.

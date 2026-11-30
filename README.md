@@ -98,7 +98,8 @@ Seven more columns compare each day with the saved day before it: Prev Date, Pre
 - **Price (USD)** is Market Value ÷ Shares. Use it for returns. For foreign stocks, the file's own price (**Local Price**) is in the local currency: Universal Music is in euros, while its market value is in dollars. The launch-day file has no price column at all.
 - **Weight** is a fraction (0.0205 = 2.05%), so Excel's % format shows it correctly.
 - **Name and Symbol** use the newest spelling for each security on every day, so one stock doesn't show up under two names.
-- **Stock splits aren't trades.** In a 2-for-1 split the shares double and the price halves. `build_history.py` recognises that pair (the share count changes by a split's ratio to within 0.5%, and the price moves the opposite way by the same ratio), and works out Beyond Flows, Trade $, Price Change and Contribution as if the earlier day were already in the new shares. Shares and Prev Shares stay as the fund reported them.
+- **Stock splits aren't trades.** In a 2-for-1 split the shares double and the price halves. `build_history.py` recognises that pair between two saved days in a row (the share count changes by a split's ratio to within 0.5%, and the price moves the opposite way by the same ratio to within 10%), and works out Beyond Flows, Trade $, Price Change and Contribution as if the earlier day were already in the new shares. Shares and Prev Shares stay as the fund reported them.
+- **A split is written down once, in a `Split Adj` column:** what to multiply a day's shares by to put them in today's shares (1 unless the stock has split since). The workbook's Compare sheet uses it, so any two days compare exactly, however far apart, and nothing has to guess at a split from two distant days. Guessing is what went wrong in an earlier version: GQG sold a third of its Eli Lilly over two months in which the price rose 21%, and that was read as a 2-for-3 reverse split.
 - **It stops growing after about a year.** Every copy of the workbook downloads these tables each time it opens, and nine funds add about 87,000 rows a year. So `history.csv` holds every day of the current month and the 12 months before it, and only the last day of each month before that, plus the very first saved day. A month-end row compares with the month-end before it. Trends still reach back to the first day; day-by-day detail covers the last year.
   - Nothing is thrown away. The daily files stay, and once a fund has days that `history.csv` no longer holds, `history_all_days.csv` appears beside it with every day in one table.
   - The number is `DAILY_MONTHS` in `build_history.py`. Change it and the next run rebuilds every fund's table, and every copy of the workbook follows at its next refresh. No workbook has to be sent out.
@@ -128,9 +129,11 @@ And: **History:** the loaded table for all funds. **About:** what every number m
 
 A Power Query loads `data/funds.csv` and then each fund's `history.csv` from this repo each time the workbook opens, so it stays current with no Python on the PC. A fund added to the fetcher later shows up in workbooks people already have. The first time it's opened:
 
-1. If it says **Protected View**, click **Enable Editing**.
+1. If it says **Protected View**, click **Enable Editing**. (The numbers already shown are from the day the file was made; they update once it can refresh.)
 2. On the yellow bar about external data connections, click **Enable Content**.
 3. If Excel asks how to connect to `raw.githubusercontent.com`, pick **Anonymous**, then **Connect**.
+
+The built-in sheets are locked, with no password, so that something typed under a table can't break it; only the yellow boxes are open. Notes and formulas of your own go on sheets you add. **Review > Unprotect Sheet** opens a built-in sheet up.
 
 **Checking that it works.** These numbers never change, because those days are saved for good. On Compare, with the Fund box on Sequoia ETF (SEQ), set Older day to 11/10/2026 and Newer day to 11/16/2026.
 - **Changes** should list exactly two rows: ALPHABET INC-A *Sold some*, Delta% −44.90%, about −$114.4M; and AMAZON.COM INC *Bought more*, +46.50%, about +$95.5M.
@@ -139,9 +142,19 @@ A Power Query loads `data/funds.csv` and then each fund's `history.csv` from thi
 
 `python workbook/expected.py 2026-11-10 2026-11-16` prints the same numbers from plain Python, and works for any two days.
 
-On Windows with desktop Excel, `py tests\excel_check.py` does this check for you: it builds the workbook, opens it in Excel, picks each fund in turn, and compares every sheet with the Python math. It was first run on Nov 29, 2026 (Excel 16.0, Microsoft 365) and passes for all nine funds.
+On Windows with desktop Excel, `py tests\excel_check.py` does this check for you: it builds the workbook, opens it in Excel, picks each fund in turn, and compares every sheet with the Python math. It also builds a made-up fund with a 2-for-1 stock split, since no real fund has had one yet. It was first run on Nov 29, 2026 (Excel 16.0, Microsoft 365) and passes for all nine funds.
 
-**Rebuilding the workbook** is only needed when its design changes, not for new data: `pip install xlsxwriter`, then `python workbook/build_workbook.py`. (On Windows, if `py workbook\build_workbook.py` says XlsxWriter is missing though it's installed, the launcher picked a different Python: use `py -3.11`, or whichever version you installed it into.) To change the query, edit `workbook/powerquery/History.m`, then regenerate `DataMashup.xml` as described in `workbook/powerquery/make_mashup.js`.
+**Rebuilding the workbook** is only needed when its design changes, not for new data. On Windows with Excel, three steps:
+
+```
+py -3.11 workbook\build_workbook.py     build it (needs: pip install xlsxwriter)
+py tests\excel_check.py                 check it in real Excel
+py workbook\finish_in_excel.py          save the copy that's handed over
+```
+
+The last step matters. A freshly built file holds formulas but no results, and a file downloaded from the internet opens in Protected View, where Excel works nothing out: every number would show as 0 until Enable Editing is clicked. `finish_in_excel.py` has Excel load the data, calculate and save, so the committed workbook shows real numbers straight away. It also removes what Excel writes about the computer it was saved on (user name, folder), and stops if any is left. Don't commit a workbook built on a computer without Excel.
+
+If `py workbook\build_workbook.py` says XlsxWriter is missing though it's installed, the launcher picked a different Python: use `py -3.11`, or whichever version you installed it into. To change the query, edit `workbook/powerquery/History.m`, then regenerate `DataMashup.xml` as described in `workbook/powerquery/make_mashup.js`.
 
 ## Setup option A: GitHub (recommended)
 

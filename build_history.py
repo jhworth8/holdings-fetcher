@@ -5,6 +5,7 @@ Combine the saved days into one table per fund:
     data/<fund>/history.csv            what the workbook loads
     data/<fund>/history_all_days.csv   every saved day, once history.csv no longer holds them all
     data/funds.csv                     the list of funds that have a history.csv
+    data/history_all_funds.csv         every fund's history.csv in one file: what the workbook loads
 
 history.csv doesn't grow forever. It holds every day of the current month and the
 DAILY_MONTHS months before it, and only the last day of each month before that (plus the
@@ -422,6 +423,33 @@ def write_fund_list(funds):
     return path
 
 
+ALL_FUNDS = "history_all_funds.csv"
+
+
+def write_all_funds(funds):
+    """data/history_all_funds.csv: every fund's history.csv, one after another, in FUNDS order.
+
+    This is the one file the workbook loads. It used to load funds.csv and then each fund's
+    history.csv, but a query that reads more than one address makes Excel stop and ask the
+    person opening it for a "privacy level" for each: a dialog nobody should have to
+    answer. One address, nothing to ask. The files it's made from stay where they are."""
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\r\n")
+    w.writerow(COLUMNS)
+    count = 0
+    for fund in funds:
+        with (fh.DATA_DIR / fund["slug"] / "history.csv").open(encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                w.writerow([r.get(c) or "" for c in COLUMNS])
+                count += 1
+    path, data = fh.DATA_DIR / ALL_FUNDS, out.getvalue().encode("utf-8")
+    changed = not path.exists() or path.read_bytes() != data
+    if changed:
+        path.write_bytes(data)
+    print(f"[all funds] {ALL_FUNDS} {'updated' if changed else 'unchanged'}: {len(funds)} funds, {count} rows")
+    return path
+
+
 def main():
     with_days, failed = [], []
     for fund in fh.FUNDS:
@@ -439,6 +467,7 @@ def main():
                 continue
         with_days.append(fund)
     write_fund_list(with_days)
+    write_all_funds(with_days)
     return 1 if failed else 0
 
 

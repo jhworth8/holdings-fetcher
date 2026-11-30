@@ -119,6 +119,7 @@ def simulate(out_data, years, seed=1, funds=None, real_data=None):
         for fund in fh.FUNDS:
             if fund["slug"] in made:
                 bh.write_history(fund)
+        bh.write_all_funds([f for f in fh.FUNDS if f["slug"] in made])    # made from the tables above
     finally:
         fh.DATA_DIR = real_dir
     return made

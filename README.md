@@ -30,7 +30,8 @@ New to fund holdings? [docs/understanding-the-numbers.md](docs/understanding-the
 | `docs/understanding-the-numbers.md` | What every formula means, with worked examples. |
 | `workbook/TODO.md` | Workbook fixes that are known but not made yet, because each has to be checked in real Excel. |
 | `data/<fund>/` | One folder per fund: its daily files, `history.csv`, reports, and for converted funds `raw/` (each download exactly as the fund served it). |
-| `data/funds.csv` | The list of funds that have data. The workbook reads it to know which funds to load. |
+| `data/history_all_funds.csv` | Every fund's `history.csv` in one file. **This is the one file the workbook loads.** |
+| `data/funds.csv` | The list of funds that have data. (An earlier build of the workbook read it, then each fund's file.) |
 | `data/sequoia/backfill/` | Five days copied by hand before the fetcher ran (Nov 2, 3, 10, 16, 19). |
 | `.github/workflows/fetch-holdings.yml` | Runs all three scripts once an hour on GitHub, checks the tables, and publishes them. |
 | `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
@@ -127,7 +128,11 @@ The green tabs look across every fund at once:
 
 And: **History:** the loaded table for all funds. **About:** what every number means, and the small-change setting.
 
-A Power Query loads `data/funds.csv` and then each fund's `history.csv` from this repo each time the workbook opens, so it stays current with no Python on the PC. A fund added to the fetcher later shows up in workbooks people already have. The first time it's opened:
+A Power Query loads `data/history_all_funds.csv` from this repo each time the workbook opens, so it stays current with no Python on the PC. A fund added to the fetcher later shows up in workbooks people already have.
+
+It's one file on purpose. An earlier build read the fund list and then each fund's own file, and Excel answers a query that reads more than one address with a "Privacy levels" dialog that the person opening the workbook has to fill in before anything loads. (If a copy from Nov 29, 2026 shows that dialog, pick **Public** for both lines, or use a newer copy.) A script driving Excel never sees that dialog, and `Workbook.RefreshAll()` hides the failed refresh behind the rows already in the file. So the checks here now put a marker in the table and make sure a refresh really overwrites it (`refresh_for_real` in `build_workbook.py`).
+
+The first time it's opened:
 
 1. If it says **Protected View**, click **Enable Editing**. (The numbers already shown are from the day the file was made; they update once it can refresh.)
 2. On the yellow bar about external data connections, click **Enable Content**.

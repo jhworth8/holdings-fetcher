@@ -11,6 +11,8 @@ Output (per fund):
     data/<fund>/<Fund>_Holdings_YYYY-MM-DD.csv   one file per as-of date (kept forever)
     data/<fund>/raw/...                          the download exactly as served, for funds
                                                  whose own format is different (see below)
+    data/<fund>/rejected/...                     a download that failed the sanity checks
+                                                 (see checked()); kept so no day is ever lost
     data/<fund>/latest.csv                       copy of the newest day
     data/<fund>/previous.csv                     copy of the day before that
     data/fetch_log.txt                           one line per run
@@ -37,6 +39,7 @@ GitHub email the repo owner.
 """
 
 import csv
+import http.client
 import json
 import re
 import shutil
@@ -183,6 +186,11 @@ STALE_DAYS = 2
 # it doesn't have yet (a long weekend, a few failed runs). --since looks further.
 LOOKBACK_DAYS = 10
 
+# Sanity checks on every download before it becomes a saved day (see checked()). A file
+# that fails is kept in data/<fund>/rejected/ and the run reports a failure.
+MIN_ROWS_VS_LAST_DAY = 0.5       # a file with under half the last saved day's rows was cut off
+WEIGHT_TOTAL_RANGE = (90, 110)   # weights are percents and add up to about 100
+
 HEADER = "Name, Security Identifier, Symbol, Net Assets %, Market Price, Shares Held, Market Value, Market Value %"
 BOM = chr(0xFEFF)   # some downloads start with a byte-order mark
 
@@ -257,10 +265,12 @@ def download(fund, day=None):
             if e.code == 404 and day:
                 raise NotPosted(f"no file for {day}")
             last_error = e
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (OSError, http.client.HTTPException) as e:
+            # OSError covers URLError, timeouts, resets and TLS errors; HTTPException covers
+            # a connection that closed partway through the file (IncompleteRead)
             last_error = e
-            if attempt < ATTEMPTS:
-                time.sleep(10 * attempt)
+        if attempt < ATTEMPTS:
+            time.sleep(10 * attempt)
     raise FetchError(f"request failed after {ATTEMPTS} tries: {last_error}")
 
 
@@ -546,6 +556,56 @@ def to_standard(fund, response_text):
     return as_of, standard_csv(fund, as_of, rows)
 
 
+def data_rows(csv_text):
+    """The holdings lines of a file in the saved layout (everything after the header)."""
+    lines = [ln for ln in csv_text.splitlines() if ln.strip()]
+    at = next((i for i, ln in enumerate(lines[:10]) if ln.lower().startswith("name,")), None)
+    return lines[at + 1:] if at is not None else []
+
+
+def weight_total(csv_text):
+    """Sum of the Net Assets % column. Counted from the right, because an unquoted name can
+    hold commas: Name, Identifier, Symbol, Net Assets %, Price, Shares, Value, Value %."""
+    total = 0.0
+    for line in data_rows(csv_text):
+        parts = [x.strip() for x in line.split(",")]
+        if len(parts) >= 8:
+            total += to_number(parts[-5]) or 0
+    return total
+
+
+def checked(fund, as_of, csv_text):
+    """Raise FetchError if a download that parsed fine still can't be right: dated in the
+    future, cut off, or with weights that don't add up to about 100%. These are the ways a
+    half-sent file or a quiet change of layout would otherwise become a saved day, and show
+    up in the workbook as a fund that sold half its stocks. The file is kept in rejected/."""
+    problem = None
+    if as_of > today_eastern():
+        problem = f"it's dated {as_of}, which is in the future"
+    rows, total = len(data_rows(csv_text)), weight_total(csv_text)
+    low, high = WEIGHT_TOTAL_RANGE
+    if problem is None and not low <= total <= high:
+        problem = f"its weights add up to {total:.1f}%, not about 100%"
+    if problem is None:
+        fund_dir = DATA_DIR / fund["slug"]
+        same_day = fund_dir / f"{fund['file_prefix']}_{as_of.isoformat()}.csv"
+        saved = dated_files(fund_dir, fund["file_prefix"]) if fund_dir.exists() else []
+        reference = same_day if same_day.exists() else saved[-1] if saved else None
+        if reference is not None:
+            before = len(data_rows(reference.read_bytes().decode("utf-8", errors="replace")))
+            if rows < before * MIN_ROWS_VS_LAST_DAY:
+                problem = f"it has {rows} rows and {reference.name} has {before}; it looks cut off"
+    if problem is None:
+        return
+    kept = DATA_DIR / fund["slug"] / "rejected" / f"{fund['file_prefix']}_{as_of.isoformat()}.csv"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    if not kept.exists() or kept.read_bytes() != csv_text.encode("utf-8"):
+        kept.write_bytes(csv_text.encode("utf-8"))
+    raise FetchError(f"the file as of {as_of} was not saved: {problem}. It's kept as "
+                     f"{kept.relative_to(DATA_DIR.parent).as_posix()}; if it is right after all, "
+                     f"move it up one folder")
+
+
 def raw_path(fund, as_of):
     ext = RAW_EXTENSION.get(fund.get("format"), "csv")
     return DATA_DIR / fund["slug"] / "raw" / f"{fund['file_prefix']}_{as_of.isoformat()}_as_served.{ext}"
@@ -559,6 +619,7 @@ def save_day(fund, response_text):
     name = fund["slug"]
     fund_dir = DATA_DIR / name
     as_of, csv_text = to_standard(fund, response_text)
+    checked(fund, as_of, csv_text)
     fund_dir.mkdir(parents=True, exist_ok=True)
     if fund.get("format", "ultimus") != "ultimus":       # keep what the fund actually served
         raw = raw_path(fund, as_of)
@@ -588,14 +649,19 @@ def saved_dates(fund):
 
 
 def fetch_dated(fund, since=None):
-    """A fund with one file per day online: fetch every weekday we don't have yet, from
-    `since` (or the day after the newest saved day, at most LOOKBACK_DAYS back) to today.
+    """A fund with one file per day online: fetch every day we don't have yet, from `since`
+    (or LOOKBACK_DAYS back) to today. That includes a gap before the newest saved day: a
+    day whose download failed while the next day's worked is tried again on later runs.
     A day with no file is normal (holiday, or not posted yet). Returns False on a failure."""
     name, today, have = fund["slug"], today_eastern(), set(saved_dates(fund))
-    start = since or max([today - timedelta(days=LOOKBACK_DAYS)] + ([max(have) + timedelta(days=1)] if have else []))
+    start = since or today - timedelta(days=LOOKBACK_DAYS)
+    newest = max(have) if have else None
     ok, day, new = True, start, 0
     while day <= today:
-        if day.weekday() < 5 and day not in have:
+        # After the newest saved day (and for --since), try every weekday. Before it, only
+        # trading days, so a holiday inside the window isn't asked for again on every run.
+        wanted = is_trading_day(day) if newest and day < newest and not since else day.weekday() < 5
+        if wanted and day not in have:
             try:
                 have.add(save_day(fund, download(fund, day)))
                 new += 1
@@ -667,7 +733,13 @@ def main(argv=None):
         since = date.fromisoformat(args[args.index("--since") + 1])
     if "--reconvert" in args:
         return reconvert(funds)
-    results = [fetch_fund(f, since) for f in funds]
+    results = []
+    for fund in funds:
+        try:
+            results.append(fetch_fund(fund, since))
+        except Exception as e:      # one fund's surprise must not stop the funds after it
+            log(f"[{fund['slug']}] FAILED: unexpected error ({type(e).__name__}: {e})")
+            results.append(False)
     return 0 if all(results) else 1
 
 

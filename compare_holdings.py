@@ -312,7 +312,7 @@ def text_summary(fund_name, old_date, new_date, lines):
 # ---------------------------------------------------------------- entry points
 
 def run_auto():
-    made = 0
+    made = failed = 0
     for fund in fh.FUNDS:
         fund_dir = fh.DATA_DIR / fund["slug"]
         files = fh.dated_files(fund_dir, fund["file_prefix"]) if fund_dir.exists() else []
@@ -320,13 +320,18 @@ def run_auto():
             print(f"[{fund['slug']}] need two saved days to compare; have {len(files)}")
             continue
         old_path, new_path = files[-2], files[-1]
-        old_date, new_date, lines = compare(old_path, new_path)
-        out = fund_dir / "reports" / f"{fund['file_prefix']}_changes_{old_date}_to_{new_date}.xlsx"
-        if out.exists():
-            print(f"[{fund['slug']}] report already made: {out.name}")
-            continue
         name = fund.get("name", fund["slug"])
-        write_report(name, old_date, new_date, lines, out)
+        try:
+            old_date, new_date, lines = compare(old_path, new_path)
+            out = fund_dir / "reports" / f"{fund['file_prefix']}_changes_{old_date}_to_{new_date}.xlsx"
+            if out.exists():
+                print(f"[{fund['slug']}] report already made: {out.name}")
+                continue
+            write_report(name, old_date, new_date, lines, out)
+        except Exception as e:      # one fund's bad file must not stop the other funds' reports
+            fh.log(f"[{fund['slug']}] FAILED: no report ({type(e).__name__}: {e})")
+            failed += 1
+            continue
         summary = text_summary(name, old_date, new_date, lines)
         fh.log(f"[{fund['slug']}] report saved: {out.name}")
         print(summary)
@@ -335,7 +340,7 @@ def run_auto():
             with open(step_summary, "a", encoding="utf-8") as f:
                 f.write("```\n" + summary + "\n```\n")
         made += 1
-    return 0
+    return 1 if failed else 0
 
 
 def main():

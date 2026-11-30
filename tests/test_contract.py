@@ -1,0 +1,92 @@
+"""The promise to every workbook already handed out.
+
+A copy of the workbook that someone has had for a year still downloads the same addresses
+and still looks for the same column names. If one of those changes, that copy stops
+refreshing, with an error only its owner sees. So these may never change:
+
+  - where the files are:  data/funds.csv  and  data/<folder>/history.csv
+  - the columns the workbooks read, by name. New columns may be ADDED at the end (older
+    workbooks ignore them); none may be renamed, removed or reordered
+  - what's in them: dates as YYYY-MM-DD, weights as fractions, identifiers as text
+
+If this test fails, don't edit the lists below to make it pass. Change the code back, or
+add a new column next to the old one instead of replacing it.
+
+Run from the project root:  python tests/test_contract.py   (standard library only)
+"""
+import csv
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import build_history as bh  # noqa: E402
+
+DATA = ROOT / "data"
+
+# The first workbook (Sequoia only, Nov 29, 2026) reads these from data/sequoia/history.csv.
+COLUMNS_V1 = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
+              "Shares", "Price (USD)", "Local Price", "Market Value", "Weight", "Source"]
+# "ETF Holdings.xlsx" reads these from every fund's history.csv ...
+COLUMNS_V2 = COLUMNS_V1 + ["Prev Date", "Prev Shares", "Fund Flow", "Beyond Flows", "Trade $",
+                           "Price Change", "Contribution"]
+# ... and these from data/funds.csv.
+FUND_COLUMNS = ["Folder", "Fund", "Name"]
+BASE = "https://raw.githubusercontent.com/jhworth8/holdings-fetcher/main/data/"
+
+
+def check(cond, msg):
+    print(("PASS  " if cond else "FAIL  ") + msg)
+    if not cond:
+        sys.exit(1)
+
+
+def read(path):
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.reader(f))
+    return rows[0], rows[1:]
+
+
+check(bh.COLUMNS[:len(COLUMNS_V2)] == COLUMNS_V2,
+      "build_history.py still writes the columns workbooks read, in the same order (new ones only at the end)")
+
+head, funds = read(DATA / "funds.csv")
+check(head[:3] == FUND_COLUMNS and len(funds) >= 9, "funds.csv starts with Folder, Fund, Name")
+check(len({f[0] for f in funds}) == len(funds) == len({f[1] for f in funds}), "every fund has its own folder and ticker")
+check(funds[0][:2] == ["sequoia", "SEQ"] and (DATA / "sequoia" / "history.csv").exists(),
+      "data/sequoia/history.csv is still there for the first workbook")
+
+for folder, ticker, _name in (f[:3] for f in funds):
+    path = DATA / folder / "history.csv"
+    check(path.exists(), f"{folder}: history.csv exists (a missing one stops every workbook's refresh)")
+    head, rows = read(path)
+    col = {c: i for i, c in enumerate(head)}
+    bad = None
+    if head[:len(COLUMNS_V2)] != COLUMNS_V2:
+        bad = f"columns changed: {head}"
+    elif not rows:
+        bad = "no rows"
+    else:
+        for n, r in enumerate(rows, start=2):
+            w = r[col["Weight"]]
+            if len(r) != len(head):
+                bad = f"line {n} has {len(r)} fields, not {len(head)}"
+            elif not re.fullmatch(r"\d{4}-\d{2}-\d{2}", r[col["Date"]]):
+                bad = f"line {n}: Date {r[col['Date']]!r} isn't YYYY-MM-DD"
+            elif r[col["Fund"]] != ticker:
+                bad = f"line {n}: Fund {r[col['Fund']]!r} isn't {ticker}"
+            elif not r[col["Identifier"]].strip():
+                bad = f"line {n}: no Identifier"
+            elif r[col["Group"]] not in ("Stock", "Cash & other"):
+                bad = f"line {n}: Group {r[col['Group']]!r}"
+            elif w and not -1.5 < float(w) < 1.5:
+                bad = f"line {n}: Weight {w} isn't a fraction"
+            if bad:
+                break
+    check(bad is None, f"{folder}: {len(rows)} rows keep the promised shape" + (f" ({bad})" if bad else ""))
+
+m_code = (ROOT / "workbook" / "powerquery" / "History.m").read_text(encoding="utf-8")
+check(BASE in m_code and '"funds.csv"' in m_code and '"/history.csv"' in m_code,
+      "the workbook's query reads the same addresses")
+print("\nAll contract tests passed.")

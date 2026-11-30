@@ -77,6 +77,40 @@ check(run(csv_1127, on=date(2026, 11, 30)) == 0, "Friday's file on Monday (weeke
 check(run(csv_1127, on=date(2026, 12, 1)) == 0, "Friday's file at 5 AM Tuesday (Monday's not up yet) is not an alarm")
 check(run(csv_1127, on=date(2026, 12, 2)) == 1, "Friday's file on Wednesday (Mon + Tue missing) exits 1")
 
+# Sanity checks: a download that parses fine but can't be right is never saved as a day.
+f1127 = d / "Sequoia_ETF_Holdings_2026-11-27.csv"
+csv_1130 = csv_1127.replace("as of 11/27/2026", "as of 11/30/2026")
+cut_off = "\r\n".join(csv_1130.split("\r\n")[:12]) + "\r\n"       # the first 9 of 39 holdings
+f1130, kept = d / "Sequoia_ETF_Holdings_2026-11-30.csv", d / "rejected" / "Sequoia_ETF_Holdings_2026-11-30.csv"
+check(run(cut_off, on=date(2026, 12, 1)) == 1 and not f1130.exists() and "weights add up" in log_text().splitlines()[-1],
+      "a file cut off partway is refused: its weights don't add up to 100%")
+check(kept.read_bytes() == cut_off.encode(), "the refused file is kept in rejected/, so nothing is lost")
+check((d / "latest.csv").read_bytes() == f1127.read_bytes(), "latest.csv is still the last good day")
+fh.WEIGHT_TOTAL_RANGE = (0, 1000)                                    # to reach the row-count check
+check(run(cut_off) == 1 and not f1130.exists() and "looks cut off" in log_text().splitlines()[-1],
+      "a file with under half the last day's rows is refused")
+check(run("\r\n".join(csv_1127.split("\r\n")[:12]) + "\r\n") == 1 and f1127.read_bytes() == csv_1127.encode(),
+      "a cut-off resend of a day already saved doesn't replace the good copy")
+fh.WEIGHT_TOTAL_RANGE = (90, 110)
+check(run(csv_1127.replace("as of 11/27/2026", "as of 12/15/2026")) == 1 and "in the future" in log_text().splitlines()[-1]
+      and not (d / "Sequoia_ETF_Holdings_2026-12-15.csv").exists(), "a file dated in the future is refused")
+
+# One fund's surprise must not stop the funds after it.
+real_funds, real_download = fh.FUNDS, fh.download
+fh.FUNDS = [dict(real_funds[0], slug="boom", file_prefix="Boom")] + real_funds
+
+
+def exploding_download(fund):
+    if fund["slug"] == "boom":
+        raise RuntimeError("something nobody planned for")
+    return responses.pop(0)
+
+
+fh.download = exploding_download
+check(run(csv_1130) == 1 and f1130.read_bytes() == csv_1130.encode() and "[boom] FAILED" in log_text(),
+      "a crash in one fund is logged, exits 1, and the next fund is still saved")
+fh.FUNDS, fh.download = real_funds, real_download
+
 # A fund whose file is a plain download (no form) is fetched with GET; a form means POST.
 import importlib  # noqa: E402
 import urllib.request  # noqa: E402

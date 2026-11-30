@@ -136,11 +136,19 @@ check(fh.fetch_fund(gqg) is True and fh.saved_dates(gqg) == [date(2026, 11, 25),
 check(all(d.weekday() < 5 for d in asked) and min(asked) == date(2026, 11, 19), "it asks for weekdays only, 10 days back")
 asked.clear()
 fh.today_eastern = lambda: date(2026, 11, 30)
-check(fh.fetch_fund(gqg) is True and asked == [date(2026, 11, 30)], "next run asks only for days after the newest saved one")
+check(fh.fetch_fund(gqg) is True and
+      asked == [date(2026, 11, 20), date(2026, 11, 23), date(2026, 11, 24), date(2026, 11, 30)],
+      "next run asks for the new day, and again for trading days missing in the last 10 days (not Thanksgiving)")
 asked.clear()
 check(fh.fetch_fund(gqg, since=date(2026, 11, 23)) is True and
       asked == [date(2026, 11, 23), date(2026, 11, 24), date(2026, 11, 26), date(2026, 11, 30)],
       "--since asks for every weekday not saved yet")
+# A day whose download failed while the next day's worked must not stay missing.
+served[date(2026, 11, 24)] = text("gqg_sei.txt").replace("11/27/2026", "11/24/2026")
+check(fh.fetch_fund(gqg) is True and date(2026, 11, 24) in fh.saved_dates(gqg),
+      "a gap before the newest saved day is filled on a later run")
+(fh.DATA_DIR / "gqg" / "GQG_US_Equity_ETF_Holdings_2026-11-24.csv").unlink()
+shutil.rmtree(fh.DATA_DIR / "gqg" / "raw")
 
 # ---- history.csv works for a converted fund like for any other
 bh.write_history(gqg)

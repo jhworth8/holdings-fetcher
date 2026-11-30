@@ -116,7 +116,7 @@ def history_rows(fund):
                 "Fund": fund.get("ticker", fund["slug"]),
                 "Name": newest_spelling[key][0],
                 "Symbol": newest_spelling[key][1],
-                "Identifier": h["identifier"],
+                "Identifier": h["identifier"] or key,     # never blank: it's what rows are matched on
                 "Group": "Cash & other" if ch.is_cash_like(h) else "Stock",
                 "Shares": h["shares"],
                 "Price (USD)": usd_price,
@@ -208,15 +208,23 @@ def write_fund_list(funds):
 
 
 def main():
-    with_days = []
+    with_days, failed = [], []
     for fund in fh.FUNDS:
-        if source_files(fund):
-            write_history(fund)
-            with_days.append(fund)
-        else:
+        if not source_files(fund):
             print(f"[{fund['slug']}] no saved days yet")
+            continue
+        try:
+            write_history(fund)
+        except Exception as e:
+            # One fund's unreadable file must not stop the others. Its history.csv stays as
+            # it was (the last good one), so the workbook keeps working, a day behind.
+            failed.append(fund["slug"])
+            fh.log(f"[{fund['slug']}] FAILED: history.csv not rebuilt ({type(e).__name__}: {e})")
+            if not (fh.DATA_DIR / fund["slug"] / "history.csv").exists():
+                continue
+        with_days.append(fund)
     write_fund_list(with_days)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

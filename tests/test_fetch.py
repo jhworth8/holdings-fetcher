@@ -67,9 +67,10 @@ check(run(csv_1125) == 0, "raw (non-JSON) CSV response accepted")
 
 # Stale-file alarm: the feed answers fine but stops moving forward.
 log_text = lambda: (work / "data" / "fetch_log.txt").read_text()
-check(run(csv_1125, on=date(2026, 11, 27)) == 0, "1 weekday missing (Thanksgiving) is not an alarm")
-check(run(csv_1125, on=date(2026, 11, 30)) == 1 and "STALE" in log_text().splitlines()[-1],
-      "2 weekdays missing (Thu + Fri) exits 1 with STALE in the log")
+check(run(csv_1125, on=date(2026, 11, 27)) == 0, "Thanksgiving with no file is not an alarm")
+check(run(csv_1125, on=date(2026, 11, 30)) == 0, "holiday + Friday + a weekend: one trading day missing, not an alarm")
+check(run(csv_1125, on=date(2026, 12, 1)) == 1 and "STALE" in log_text().splitlines()[-1],
+      "2 trading days missing (Fri + Mon) exits 1 with STALE in the log")
 check((d / "latest.csv").read_bytes() == f1125.read_bytes(), "stale run still keeps latest.csv correct")
 csv_1127 = csv_1125.replace("as of 11/25/2026", "as of 11/27/2026")
 check(run(csv_1127, on=date(2026, 11, 30)) == 0, "Friday's file on Monday (weekend) is not an alarm")

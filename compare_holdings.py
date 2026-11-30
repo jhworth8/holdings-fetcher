@@ -122,7 +122,7 @@ def read_holdings(path):
         # Unquoted names can contain commas ("SMITH, INC"): fold the extra fields back into the name.
         extra = len(r) - len(header)
         if extra > 0 and col["name"] == 0:
-            r = [",".join(r[: extra + 1])] + r[extra + 1:]
+            r = [", ".join(r[: extra + 1])] + r[extra + 1:]
         get = lambda f: r[col[f]].strip() if f in col and col[f] < len(r) else ""
         h = {
             "name": get("name"),

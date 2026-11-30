@@ -1,0 +1,32 @@
+"Davis Select U.S. Equity ETF All Holdings as of 11/27/26"
+Name,Ticker,"Weighting (%)",Shares,"Market Value ($)",Country,CUSIP
+"Capital One Financial Corp.",COF,6.02,"447,660","82,785,764",,14040H105,2654461,0.18,"Capital One Financial",0.18
+"Tyson Foods, Inc., Class A",TSN,5.96,"1,295,836","81,896,835",,902494103,2909730,0.03,"Tyson Foods",0.03
+"Amazon.com, Inc.",AMZN,5.75,"311,140","79,066,897",,023135106,2000019,3.97,Amazon.com,3.97
+"U.S. Bancorp",USB,5.67,"1,313,711","77,889,925",,902973304,2736035,0.15,"U.S. Bancorp",0.15
+"Viatris Inc.",VTRS,5.41,"3,680,481","74,345,716",,92556V106,BMWS3X9,0.04,Viatris,0.04
+"Devon Energy Corp.",DVN,5.28,"1,695,483","72,634,492",,25179M103,2480677,0.07,"Devon Energy",0.07
+"Meta Platforms, Inc., Class A",META,5.27,"115,140","72,418,454",,30303M102,B7TL820,2.21,"Meta Platforms",2.21
+"Berkshire Hathaway Inc., Class B","BRK B",5.13,"121,440","70,531,138",,084670702,2073390,1.72,"Berkshire Hathaway",1.72
+"Markel Group Inc.",MKL,5.08,"35,121","69,768,920",,570535104,2566436,0.00,"Markel Group",0.00
+"CVS Health Corp.",CVS,4.26,"709,112","58,579,742",,126650100,2577609,0.17,"CVS Health",0.17
+"Texas Instruments Inc.",TXN,3.61,"176,155","49,649,287",,882508104,2885409,0.41,"Texas Instruments",0.41
+"MGM Resorts International",MGM,3.54,"1,378,305","48,640,383",,552953101,2547419,0.01,"MGM Resorts",0.01
+"Alphabet Inc., Class C",GOOG,3.43,"172,975","47,125,309",,02079K107,BYY88Y7,2.06,Alphabet,4.63
+"LyondellBasell Industries N.V.",LYB,3.30,"785,280","45,365,626",,N53745100,B3SPXZ3,0.02,"LyondellBasell Industries",0.02
+"Wells Fargo & Co.",WFC,3.28,"547,647","45,060,395",,949746101,2649100,0.40,"Wells Fargo",0.40
+"Restaurant Brands International Inc.",QSR,3.15,"564,030","43,238,540",,76131D103,BTF8CG1,0.00,"Restaurant Brands International",0.00
+"Cigna Group",CI,3.14,"158,562","43,147,891",,125523100,BHJ0775,0.11,"Cigna Group",0.11
+"AppLovin Corp., Class A",APP,2.53,"87,260","34,835,065",,03831W108,BMV3LG4,0.17,AppLovin,0.17
+"Solventum Corp.",SOLV,2.24,"352,401","30,764,607",,83444M101,BMTQB43,0.02,Solventum,0.02
+ConocoPhillips,COP,2.04,"205,358","28,092,974",,20825C104,2685717,0.26,ConocoPhillips,0.26
+"UnitedHealth Group Inc.",UNH,1.90,"74,510","26,183,559",,91324P102,2917766,0.50,"UnitedHealth Group",0.50
+"JBS N.V., Class A",JBS,1.80,"1,998,760","24,784,624",,N4732M103,BT18HL5,0.00,JBS,0.00
+"Tourmaline Oil Corp.","TOU CN",1.53,"465,563","20,985,791",,,B3QJ0H8,0.00,"Tourmaline Oil",0.00
+"Expand Energy Corp.",EXE,1.45,"228,030","19,941,224",,165167735,BMZ5LZ5,0.03,"Expand Energy",0.03
+"Owens Corning",OC,1.42,"157,249","19,538,188",,690742101,B1FW7Q2,0.00,"Owens Corning",0.00
+"Pinterest, Inc., Class A",PINS,1.24,"838,155","17,031,310",,72352L106,BJ2Z0H2,0.00,Pinterest,0.00
+"Zoetis Inc.",ZTS,1.14,"189,740","15,644,063",,98978V103,B95WG16,0.05,Zoetis,0.05
+"Teck Resources Ltd., Class B",TECK,0.83,"210,645","11,368,511",,878742204,2124533,0.00,"Teck Resources",0.00
+"AGCO Corporation",AGCO,0.80,"100,074","10,942,091",,001084102,2010278,0.00,AGCO,0.00
+"Cash Component",,3.80,0,0,,,,0.00,,0.00

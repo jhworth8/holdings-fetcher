@@ -3,10 +3,11 @@
 Combine every saved day into one table per fund:
 
     data/<fund>/history.csv
+    data/funds.csv            the list of funds that have a history.csv
 
-One row per holding per day. This is the file the Excel workbook loads (Power Query,
-refreshed when the workbook opens), so the workbook's comparisons of any two dates,
-trends and charts all work from it.
+One row per holding per day. These are the files the Excel workbook loads (Power Query,
+refreshed when the workbook opens: it reads funds.csv, then each fund's history.csv), so
+the workbook's comparisons of any two dates, trends and charts all work from them.
 
 Columns:
     Date          as-of date of the holdings file (YYYY-MM-DD)
@@ -191,12 +192,30 @@ def write_history(fund):
     return path
 
 
+def write_fund_list(funds):
+    """data/funds.csv: one line per fund with saved days, in FUNDS order. The workbook reads
+    it to know which history files to load, so a fund added here shows up in workbooks
+    people already have."""
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\r\n")
+    w.writerow(["Folder", "Fund", "Name"])
+    for fund in funds:
+        w.writerow([fund["slug"], fund.get("ticker", fund["slug"]), fund.get("name", fund["slug"])])
+    path = fh.DATA_DIR / "funds.csv"
+    if not path.exists() or path.read_bytes() != out.getvalue().encode("utf-8"):
+        path.write_bytes(out.getvalue().encode("utf-8"))
+    return path
+
+
 def main():
+    with_days = []
     for fund in fh.FUNDS:
         if source_files(fund):
             write_history(fund)
+            with_days.append(fund)
         else:
             print(f"[{fund['slug']}] no saved days yet")
+    write_fund_list(with_days)
     return 0
 
 

@@ -140,6 +140,8 @@ Seven more columns compare each day with the saved day before it: Prev Date, Pre
 
 [`workbook/ETF Holdings.xlsx`](workbook/ETF%20Holdings.xlsx) is a normal Excel file with no macros, made for Excel on Windows (Microsoft 365). Download it from GitHub: open the file there and click the download button.
 
+For the person using it there's a short picture guide, [`docs/walkthrough.pdf`](docs/walkthrough.pdf): the first open, each tab with the things to click marked, and what's safe to change. `docs/make_walkthrough.py` makes it from the workbook itself in real Excel (Windows, Excel, Edge, `pip install pywin32 pillow`), so run it again after the workbook changes.
+
 A **Fund** box at the top of Compare picks the fund. The blue tabs follow it:
 
 - **Compare:** pick any two saved days, or leave both blank for the newest two. Every holding is listed side by side with Delta and Delta% (the same math as a hand-built compare sheet), plus fund totals and fund flows. One sentence at the top says what really changed, and the rows of real buys and sells are tinted green and red.

@@ -10,3 +10,6 @@ node_modules/
 package-lock.json
 package.json
 *.tmp
+
+# What docs/make_walkthrough.py --keep leaves behind (the page and its pictures, before the PDF)
+docs/_walkthrough/

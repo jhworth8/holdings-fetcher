@@ -111,7 +111,7 @@ def decide(now, last_fetch, quiet, cron):
     `last_fetch` is None when that couldn't be found out. Then a fetch is started anyway:
     one fetch too many costs a few seconds, one too few can cost a day."""
     if last_fetch is None:
-        return True, last_alarm_time(now, cron) > now - timedelta(minutes=quiet), "couldn't see when a fetch last started"
+        return True, last_alarm_time(now, cron) > now - timedelta(minutes=quiet), "no earlier fetch could be found"
     idle = (now - last_fetch).total_seconds() / 60
     if idle < quiet:
         return False, False, f"a fetch started {idle:.0f} minutes ago"

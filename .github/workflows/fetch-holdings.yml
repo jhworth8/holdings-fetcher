@@ -10,19 +10,32 @@ on:
     # sometimes skips one, so 24 tries a day leave a lot of room. Repeat runs on the same
     # day save nothing and commit nothing.
     #
+    # GitHub's timer can also go silent for hours or days, mostly on new repositories. So
+    # every run also sets the backup timer (backup-timer.yml), which starts a run itself
+    # when this schedule hasn't.
+    #
     # The two lines below do the same thing, with one difference: only the 13:17 and
     # 23:17 UTC runs (8:17 AM and 6:17 PM Eastern in winter) fail the run when something
     # is wrong. GitHub emails on every failed run, and one broken feed shouldn't be
     # 24 emails a day.
     - cron: "17 0-12,14-22 * * *"
     - cron: "17 13,23 * * *"
-  workflow_dispatch: {}   # adds a "Run workflow" button for manual runs (these always report problems)
+  workflow_dispatch:      # adds a "Run workflow" button for manual runs (these always report problems)
+    inputs:
+      backup:
+        description: "Filled in by the backup timer. Leave it empty when you run this by hand."
+        type: string
+        default: ""
+
+run-name: Fetch ETF holdings${{ inputs.backup && ' (started by the backup timer)' || '' }}
 
 env:
   ALARM_CRON: "17 13,23 * * *"   # must match the second cron line above, character for character
 
 permissions:
   contents: write
+  actions: write    # to set the backup timer
+  issues: write     # a run the backup timer started reports problems in an issue (see "Report problems")
 
 concurrency:
   group: fetch-holdings
@@ -112,17 +125,52 @@ jobs:
           # Someone may have pushed while this ran: put this commit on top and try again.
           git push || { git pull --rebase && git push; }
 
+      # In case GitHub's timer doesn't start the next run: two timers that will, one in 90
+      # minutes and one in 6 hours. Each does nothing if a run has started by then
+      # (backup_timer.py explains). Only on main, or carrying on a chain a timer started.
+      - name: Set the backup timers
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.backup != '') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          failed=0
+          for timer in backup-timer-90-min backup-timer-6-hours; do
+            gh workflow run backup-timer.yml --ref "$GITHUB_REF_NAME" -f timer="$timer" \
+              || { sleep 20; gh workflow run backup-timer.yml --ref "$GITHUB_REF_NAME" -f timer="$timer"; } \
+              || { echo "Could not set $timer."; failed=1; }
+          done
+          exit "$failed"
+
       - name: Report problems
         if: ${{ !cancelled() && (steps.fetch.outcome != 'success' || steps.compare.outcome != 'success' || steps.history.outcome != 'success' || steps.contract.outcome != 'success') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP: ${{ inputs.backup }}
         run: |
           {
             echo "### Something needs a look"
             echo '```'
             grep -E "FAILED|STALE|FAIL  |Traceback|Error" "$RUNNER_TEMP/run.log" | tail -30 || echo "(see the steps above)"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ github.event.schedule }}" = "$ALARM_CRON" ]; then
-            echo "Failing this run so GitHub sends an email."
-            exit 1
+          } | tee "$RUNNER_TEMP/problems.md" >> "$GITHUB_STEP_SUMMARY"
+
+          # Which runs speak up: the two alarm slots of the schedule, a run someone started
+          # by hand, and the first run the backup timer starts after an alarm time.
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "${{ github.event.schedule }}" = "$ALARM_CRON" ]; then loud=yes; else loud=no; fi
+          else
+            if [ "$BACKUP" = "quiet" ]; then loud=no; else loud=yes; fi
           fi
-          echo "Not failing this hourly run. The 13:17 and 23:17 UTC runs report problems that are still there."
+          if [ "$loud" = "no" ]; then
+            echo "Not failing this run. The 13:17 and 23:17 UTC runs report problems that are still there."
+            exit 0
+          fi
+          if [ -n "$BACKUP" ]; then
+            # GitHub emails about a failed run only to whoever started it, and nobody
+            # started this one. An issue reaches the repository's owner instead.
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$RUNNER_TEMP/problems.md"
+            python3 backup_timer.py report "$RUNNER_TEMP/problems.md" || echo "Could not open an issue."
+          fi
+          echo "Failing this run so GitHub sends an email."
+          exit 1

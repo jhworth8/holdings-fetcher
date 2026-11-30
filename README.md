@@ -34,10 +34,11 @@ New to fund holdings? [docs/understanding-the-numbers.md](docs/understanding-the
 | `data/funds.csv` | The list of funds that have data. (An earlier build of the workbook read it, then each fund's file.) |
 | `data/sequoia/backfill/` | Five days copied by hand before the fetcher ran (Nov 2, 3, 10, 16, 19). |
 | `.github/workflows/fetch-holdings.yml` | Runs all three scripts once an hour on GitHub, checks the tables, and publishes them. |
+| `backup_timer.py`, `.github/workflows/backup-timer.yml` | Starts a run when GitHub's own timer hasn't. See "When GitHub's timer doesn't fire". |
 | `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
 | `data/sequoia/baseline/…2026-10-16_launch.csv` | The launch-day holdings (Oct 16, 2026). |
 | `data/sequoia/reports/` | Reports: launch day → Nov 24, and Nov 24 → Nov 27. |
-| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_long_history.py`, `test_workbook.py`, `test_contract.py` (run each with `python tests/<name>`). `make_long_history.py` makes up years of data to try things on. `test_contract.py` is the promise to workbooks already handed out; see "Changing things later". `excel_check.py` opens the workbook in real Excel and checks every sheet for every fund (Windows with Excel only). |
+| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_long_history.py`, `test_backup_timer.py`, `test_workbook.py`, `test_contract.py` (run each with `python tests/<name>`). `make_long_history.py` makes up years of data to try things on. `test_contract.py` is the promise to workbooks already handed out; see "Changing things later". `excel_check.py` opens the workbook in real Excel and checks every sheet for every fund (Windows with Excel only). |
 | `CLAUDE.md` | Full project context: how the data source works, decisions, and open items. |
 
 ## How fetching works
@@ -56,6 +57,24 @@ If a site is down or sends something unexpected, it logs `FAILED`, saves nothing
 A download can also parse fine and still be wrong: half a file, or a layout that quietly changed. Saved as a day, that would show in the workbook as a fund selling half its stocks. So before a download becomes a saved day it must pass three checks: it isn't dated in the future, its weights add up to about 100%, and it has at least half as many rows as the last saved day. A file that fails is logged as `FAILED` and kept in `data/<fund>/rejected/`, so the day isn't lost. If it turns out to be right, move it up one folder and the next run picks it up.
 
 On GitHub, a problem doesn't stop the run: the other funds, the reports and the tables still go through. The runs at 8:17 AM and 6:17 PM Eastern, and any run started by hand, then fail on purpose if the problem is still there, and GitHub emails you. That's two emails a day for a broken feed, not twenty-four.
+
+### When GitHub's timer doesn't fire
+
+GitHub starts scheduled runs when it gets to them. Usually that's a few minutes late. Sometimes it skips one. On a new repository it can stay silent for hours or days: this one's timer didn't start a single run in its first evening. A day that no run catches is gone for good, so the fetch doesn't rely on that timer alone.
+
+Every run ends by setting two backup timers on GitHub: one for 90 minutes and one for 6 hours. When a timer rings, it starts a run only if none has started in the meantime (in the last 80 minutes for the first, in the last 2 hours for the second).
+
+- **While GitHub's timer works, they do nothing.** A newer run has always started by the time they ring.
+- **When GitHub's timer misses, the 90-minute timer starts the run.** That run sets the next timers, so fetching carries on every hour and a half, for as long as GitHub's timer stays silent.
+- **If a 90-minute timer is itself lost, the 6-hour ones are still waiting.** Each of the runs before it set one.
+
+The waiting uses nothing: each timer is a GitHub "environment" with a wait timer, and no machine runs until the wait is over. It can't run away either, because a timer starts a run only after a long gap with none.
+
+A run that a timer starts keeps quiet about problems, like the other hourly runs, except the first one after 8:17 AM and after 6:17 PM Eastern. GitHub emails about a failed run only to the person who started it, and nobody started these. So that run also puts the problem in an issue on the repository, titled "The holdings fetch needs a look". GitHub emails you about issues on a repository you watch, which you do by default for one you created. Later reports are added to the same issue as comments; close it once the problem is fixed.
+
+What this doesn't cover: if GitHub's timer is silent and the 90-minute and 6-hour timers are all lost too (GitHub Actions down for most of a day, say), nothing is left to start a run until someone clicks **Run workflow**. The workbook's bar turns red when its newest day is old.
+
+To switch the backup timer off, open the **Actions** tab, pick **Backup timer**, and choose **Disable workflow** from the "…" menu. `backup_timer.py` explains the rule in full, and `tests/test_backup_timer.py` plays it out over pretend months with GitHub's timer working, flaky and dead.
 
 ### The other funds' layouts
 
@@ -168,12 +187,20 @@ GitHub runs it every morning even if no computer is on, so no day gets missed.
 1. Create a new GitHub repo and upload everything in this folder. Make it **public** if Dad's Excel workbook will load `history.csv` straight from GitHub, because the workbook can't sign in to a private repo. The repo holds only this code and the fund's own published holdings. Keep the `.github/workflows/` and `data/` paths as they are.
 2. Go to the **Actions** tab, open **Fetch ETF holdings**, and click **Run workflow** to test it.
 3. After a minute or two, check `data/fetch_log.txt`. On the next day the fund posts, a report appears in `data/sequoia/reports/`, and a short summary shows on the run's page.
+4. Create the two backup timers, once. In **Settings → Environments**, make an environment named `backup-timer-90-min` with a **Wait timer** of 90 minutes, and one named `backup-timer-6-hours` with 360. Or from a terminal, with your own `OWNER/REPO`:
+
+   ```
+   gh api -X PUT repos/OWNER/REPO/environments/backup-timer-90-min -F wait_timer=90
+   gh api -X PUT repos/OWNER/REPO/environments/backup-timer-6-hours -F wait_timer=360
+   ```
+
+   Wait timers are free on public repos. If one is missing, the timer's run fails and says so in an issue.
 
 It runs once an hour, at 17 minutes past. Each file is up for about 24 hours, and GitHub sometimes starts a scheduled run late or skips one, so a day is lost only if every try that day fails. A run that finds nothing new saves and commits nothing, apart from one log-only commit a day that shows the schedule is alive. Each run takes well under a minute for all nine funds. This repo is public, and GitHub doesn't charge or count minutes for Actions on public repos. (A private repo gets 2,000 free minutes a month; hourly runs would use about 750 of them.) When a run fails, GitHub emails whoever last edited the schedule lines in the workflow file.
 
 Before each run publishes anything, `tests/test_contract.py` checks that the tables are still in the shape every copy of the workbook expects. If they aren't, the day's files are saved but the tables online stay as they were: a workbook showing yesterday is better than a workbook showing an error.
 
-To see that the schedule is alive: `gh run list --event schedule`, or the Actions tab on GitHub.
+To see what is starting the runs: `gh run list --workflow fetch-holdings.yml`, or the Actions tab on GitHub. A run GitHub's timer started says `schedule`; one the backup timer started has "(started by the backup timer)" in its name. `gh run list --event schedule` lists only the first kind.
 
 ## Setup option B: Dad's Windows PC
 

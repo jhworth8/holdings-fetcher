@@ -1,4 +1,4 @@
-﻿"""The other funds' layouts, converted to the saved layout. Real downloads from Nov 29, 2026
+"""The other funds' layouts, converted to the saved layout. Real downloads from Nov 29, 2026
 (tests/fixtures/other_funds/), with the network mocked out.
 
 Run from the project root:  python tests/test_convert.py   (standard library only)

@@ -658,13 +658,18 @@ def looks_like_cash_fund(name, shares, value):
                 and re.search(r"money|\bmm\b|csh|cash|govt|government|treas|oblig|liquid", name or "", re.I))
 
 
-def us_traded_id(cusip, isin, sedol):
-    """The ID the other funds' files use: the CUSIP when the ISIN is built from it (a US or
-    Canadian company, or an ADR), otherwise the SEDOL of the stock's home market."""
-    cusip, isin, sedol = (cusip or "").strip(), (isin or "").strip(), (sedol or "").strip()
-    if cusip and (isin[2:11] == pad(cusip, 9) or not sedol):
-        return pad(cusip, 9)
-    return pad(sedol, 7) or pad(cusip, 9)
+def us_traded_id(cusip, isin, sedol, ticker=""):
+    """The ID the other funds' files use: the CUSIP for anything traded in the US, the
+    SEDOL for a stock traded abroad. Traded in the US: the ISIN is built from the CUSIP (a US
+    or Canadian company, or an ADR), or the ticker is a plain US one and the CUSIP is a real
+    one (Spotify, L8681T102; ICON, G4705A100), not a code made from the SEDOL (Baron's
+    BLDBN4902 for Atlas Copco's SEDOL BLDBN41)."""
+    cusip, isin, sedol = pad(cusip, 9), (isin or "").strip(), pad(sedol, 7)
+    if cusip and (isin[2:11] == cusip or not sedol):
+        return cusip
+    if cusip and re.fullmatch(r"[A-Z]{1,5}", (ticker or "").strip().upper()) and cusip[:6] != sedol[:6]:
+        return cusip
+    return sedol or cusip
 
 
 # The CUSIP of a US-traded stock, by its SEDOL ("SEDOL:2046251") or its US ticker
@@ -805,7 +810,7 @@ def convert_baron(text, fund):
         if not cash:
             remember_id(r["SEDOL"], r["CUSIP"], r["ISIN"])
         rows.append({"name": r["Holding"], "symbol": r["Ticker"],
-                     "identifier": "" if cash else us_traded_id(r["CUSIP"], r["ISIN"], r["SEDOL"]),
+                     "identifier": "" if cash else us_traded_id(r["CUSIP"], r["ISIN"], r["SEDOL"], r["Ticker"]),
                      "weight": to_number(r["Weight (%)"]), "price": 1.0 if cash else usd_price(value, shares),
                      "shares": value if cash else shares, "value": value, "cash": cash})
     return date.fromisoformat(m.group(1)), rows
@@ -1024,7 +1029,7 @@ def convert_simplify(text, fund):
             remember_id(r["SEDOL"], r["CUSIP"], r["ISIN"])
         weight = to_number(r["Weight"])
         rows.append({"name": re.sub(r"\s+[A-Z]{3}\s+[\d.]+$|\s+NPV$", "", r["SECURITY DESCRIPTION"]), "symbol": r["TICKER"],
-                     "identifier": "" if cash else us_traded_id(r["CUSIP"], r["ISIN"], r["SEDOL"]),
+                     "identifier": "" if cash else us_traded_id(r["CUSIP"], r["ISIN"], r["SEDOL"], r["TICKER"]),
                      "weight": None if weight is None else weight * 100,
                      "price": 1.0 if cash else usd_price(value, shares),
                      "shares": value if cash else shares, "value": value, "cash": cash})

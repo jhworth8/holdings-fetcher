@@ -225,6 +225,14 @@ acn = next(r for r in rows if r["Date"] == "2026-12-01" and r["Symbol"] == "ACN"
 check(abs(float(acn["Fund Flow"]) + 0.023) < 0.001 and float(itt["Beyond Flows"]) == 0 and float(itt["Trade $"]) == 0,
       "history.csv: on a day of 2.3% outflows, a stock whose shares didn't change has 0 beyond flows and $0 traded")
 
+# ---- the ID a stock traded in the US gets, whatever the fund's file leads with
+check(fh.us_traded_id("L8681T102", "LU1778762911", "BFZ1K46", "SPOT") == "L8681T102"
+      and fh.us_traded_id("G4705A100", "IE0005711209", "B94G471", "ICLR") == "G4705A100",
+      "a company based abroad and listed in the US (Spotify, ICON) gets its CUSIP, like in the other funds' files")
+check(fh.us_traded_id("BLDBN4902", "SE0017486889", "BLDBN41", "ATCO A") == "BLDBN41"
+      and fh.us_traded_id("494281900", "US7960508882", "4942818", "SMSN") == "4942818",
+      "a stock traded abroad keeps its SEDOL, also when the file's CUSIP column holds a code made from it")
+
 # ---- stock splits and changed IDs (cases from an outside review, Dec 1, 2026)
 check(bh.split_factor(100000, 50000, 100, 185, 0.0, 10) == 1.0,
       "selling half over 10 days while the price nearly doubled is a sale, not a 1-for-2 reverse split")

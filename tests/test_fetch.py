@@ -1,4 +1,4 @@
-﻿"""fetch_holdings.py against the real Nov 24 response, with the network mocked out.
+"""fetch_holdings.py against the real Nov 24 response, with the network mocked out.
 
 Run from the project root:  python tests/test_fetch.py
 """

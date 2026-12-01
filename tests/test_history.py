@@ -1,4 +1,4 @@
-﻿"""build_history.py: real launch-day and Nov 24 files plus a simulated Nov 25, combined.
+"""build_history.py: real launch-day and Nov 24 files plus a simulated Nov 25, combined.
 
 Run from the project root:  python tests/test_history.py   (standard library only)
 """

@@ -155,7 +155,8 @@ a = align(rows, "2026-12-01")
 check(a["Prev Shares"] == "1800000" and abs(num(a, "Beyond Flows")) < 1e-9 and
       not any(r["Shares"] == "0" for r in day(rows, "2026-12-01")),
       "so it is not shown as one stock sold out and another bought")
-other = new_id.replace("as of 12/1/2026", "as of 12/2/2026").replace("G0R21B104, ALGN US", "G0R21B104, ALGX US")
+other = (new_id.replace("as of 12/1/2026", "as of 12/2/2026").replace("G0R21B104, ALGN US", "G0R21B104, ALGX US")
+         .replace("ALIGN TECHNOLOGY", "OTHER COMPANY"))     # same name and shares would be one company (a tender)
 check(bh.id_changes({1: ch.read_holdings(d / "Sequoia_ETF_Holdings_2026-11-30.csv")[1],
                      2: {k: h for k, h in ch.read_holdings(d / "Sequoia_ETF_Holdings_2026-12-01.csv")[1].items()}}) ==
       {"016255101": "G0R21B104"}, "the change is found between the two days")

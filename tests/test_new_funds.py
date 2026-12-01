@@ -224,4 +224,21 @@ itt = next(r for r in rows if r["Date"] == "2026-12-01" and r["Symbol"] == "ITT"
 acn = next(r for r in rows if r["Date"] == "2026-12-01" and r["Symbol"] == "ACN")
 check(abs(float(acn["Fund Flow"]) + 0.023) < 0.001 and float(itt["Beyond Flows"]) == 0 and float(itt["Trade $"]) == 0,
       "history.csv: on a day of 2.3% outflows, a stock whose shares didn't change has 0 beyond flows and $0 traded")
+
+# ---- stock splits and changed IDs (cases from an outside review, Dec 1, 2026)
+check(bh.split_factor(100000, 50000, 100, 185, 0.0, 10) == 1.0,
+      "selling half over 10 days while the price nearly doubled is a sale, not a 1-for-2 reverse split")
+check(bh.split_factor(100000, 200000, 100, 56, 0.0, 21) == 2.0 and bh.split_factor(100000, 150000, 100, 67.5, 0.0, 1) == 1.5
+      and bh.split_factor(100000, 10000, 5, 51, 0.0, 1) == 0.1,
+      "real splits are still found: 2-for-1 over three weeks, 3-for-2 and 1-for-10 between nearby days")
+check(bh.split_factor(100000, 150000, 100, 72, 0.0, 1) == 1.0,
+      "half again more shares while the price fell 28% (not a third) is a purchase, not a 3-for-2 split")
+dher = {"name": "DELIVERY HERO SE", "symbol": "DHER", "identifier": "BZCNB42", "shares": 48488.0, "weight": 0.5, "value": 1958881, "price": 40.4}
+tend = dict(dher, name="DELIVERY HERO SE-TEND", symbol="DHE1", identifier="BVPXST5", value=1951417)
+other = {"name": "ACME CORP", "symbol": "ACME", "identifier": "000000001", "shares": 1000.0, "weight": 1, "value": 1e5, "price": 100}
+check(bh.id_changes({1: {"BZCNB42": dher, "000000001": other}, 2: {"BVPXST5": tend, "000000001": other}}) == {"BZCNB42": "BVPXST5"},
+      "a tender with a new ID and a new ticker (FPA's Delivery Hero, Nov 16) is the same holding: same shares, same company")
+check(bh.id_changes({1: {"BZCNB42": dher, "000000001": other},
+                     2: {"BVPXST5": dict(tend, shares=40000.0), "000000001": other}}) == {},
+      "with a different share count it's a sale and a purchase")
 print("\nAll new-fund tests passed.")

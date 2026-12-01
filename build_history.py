@@ -91,6 +91,7 @@ Usage:  python build_history.py     (standard library only)
 
 import csv
 import io
+import re
 import statistics
 import sys
 from datetime import date
@@ -138,8 +139,10 @@ SPLIT_FACTORS = [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 100]    # 
 SPLIT_FACTORS_FORWARD_ONLY = [1.5, 2.5]     # 3-for-2 and 5-for-2 happen; 2-for-3 doesn't
 SPLIT_SHARES_WITHIN = 0.005     # untraded stocks follow fund flows to within 0.1% on 93% of days
 SPLIT_PRICE_WITHIN = 0.10       # for saved days up to a week apart
-SPLIT_PRICE_WITHIN_GAP = 0.20   # for saved days further apart (whole-number splits only)
+SPLIT_PRICE_WITHIN_GAP = 0.20   # for saved days further apart (whole-number forward splits only)
+SPLIT_PRICE_WITHIN_FRACTIONAL = 0.04   # 3-for-2 and 5-for-2, between nearby days only
 ID_CHANGE_SHARES_WITHIN = 0.02
+ID_AND_TICKER_CHANGE_SHARES_WITHIN = 0.001   # a new ID and a new ticker: the very same share count
 
 
 def split_factor(d, e, po, pn, flow=0.0, days_apart=1):
@@ -159,9 +162,13 @@ def split_factor(d, e, po, pn, flow=0.0, days_apart=1):
     shares, price = (e / d) / (1 + flow), pn / po
     near = days_apart <= 7
     candidates = [(float(up), SPLIT_PRICE_WITHIN if near else SPLIT_PRICE_WITHIN_GAP) for up in SPLIT_FACTORS]
-    candidates += [(1 / up, within) for up, within in candidates]
     if near:
-        candidates += [(up, SPLIT_PRICE_WITHIN) for up in SPLIT_FACTORS_FORWARD_ONLY]
+        # Reverse splits only between nearby days: over a few weeks, "sold half while the
+        # price doubled" comes too close to a 1-for-2 reverse split (an outside review's case).
+        candidates += [(1 / up, within) for up, within in candidates]
+        # 3-for-2 and 5-for-2 need the price to have moved by the ratio almost exactly: a
+        # manager adding half again to a stock that fell a third in a day is too close.
+        candidates += [(up, SPLIT_PRICE_WITHIN_FRACTIONAL) for up in SPLIT_FACTORS_FORWARD_ONLY]
     for f, within in candidates:
         if abs(shares / f - 1) < SPLIT_SHARES_WITHIN and abs(price * f - 1) < within:
             return f
@@ -213,6 +220,15 @@ def id_changes(by_date):
                 ratio = day[same[0]]["shares"] / prev[g]["shares"] / (1 + flow)
                 if abs(ratio - 1) < ID_CHANGE_SHARES_WITHIN:
                     changed[g] = same[0]
+                    continue
+            # A corporate action can change the ticker too (FPA's Delivery Hero, tendered on
+            # Nov 16, 2026: DHER, BZCNB42 became DHE1, BVPXST5, 48,488 shares on both days).
+            # Then it takes the very same share count and the same company name.
+            first_word = lambda h: (re.findall(r"[A-Z0-9]+", (h["name"] or "").upper()) or [""])[0]
+            alike = [n for n in new if n not in changed.values() and first_word(day[n]) == first_word(prev[g])
+                     and abs(day[n]["shares"] / prev[g]["shares"] / (1 + flow) - 1) < ID_AND_TICKER_CHANGE_SHARES_WITHIN]
+            if len(alike) == 1 and first_word(prev[g]):
+                changed[g] = alike[0]
     return changed
 
 

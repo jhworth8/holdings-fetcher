@@ -308,6 +308,7 @@ LOOKBACK_DAYS = 10
 # that fails is kept in data/<fund>/rejected/ and the run reports a failure.
 MIN_ROWS_VS_LAST_DAY = 0.5       # a file with under half the last saved day's rows was cut off
 WEIGHT_TOTAL_RANGE = (90, 110)   # weights are percents and add up to about 100
+WEIGHT_TOTAL_MOVES_WITHIN = 3    # points from the last saved day (a fund without a cash line moves with its cash)
 
 HEADER = "Name, Security Identifier, Symbol, Net Assets %, Market Price, Shares Held, Market Value, Market Value %"
 BOM = chr(0xFEFF)   # some downloads start with a byte-order mark
@@ -1127,7 +1128,10 @@ def checked(fund, as_of, csv_text, served=None):
     if as_of > today_eastern():
         problem = f"it's dated {as_of}, which is in the future"
     rows, total = len(data_rows(csv_text)), weight_total(csv_text)
+    short = [ln for ln in data_rows(csv_text) if len(ln.split(",")) < 8]
     low, high = WEIGHT_TOTAL_RANGE
+    if problem is None and short:
+        problem = f"a line is cut short ({short[0][:60]!r}); the file looks cut off"
     if problem is None and not low <= total <= high:
         problem = f"its weights add up to {total:.1f}%, not about 100%"
     if problem is None:
@@ -1136,9 +1140,15 @@ def checked(fund, as_of, csv_text, served=None):
         saved = dated_files(fund_dir, fund["file_prefix"]) if fund_dir.exists() else []
         reference = same_day if same_day.exists() else saved[-1] if saved else None
         if reference is not None:
-            before = len(data_rows(reference.read_bytes().decode("utf-8", errors="replace")))
+            text_before = reference.read_bytes().decode("utf-8", errors="replace")
+            before, total_before = len(data_rows(text_before)), weight_total(text_before)
             if rows < before * MIN_ROWS_VS_LAST_DAY:
                 problem = f"it has {rows} rows and {reference.name} has {before}; it looks cut off"
+            elif abs(total - total_before) > WEIGHT_TOTAL_MOVES_WITHIN:
+                # Weights add up to the same total from day to day (100%, or a bit less for a
+                # fund that doesn't list its cash). A file missing its last few lines doesn't.
+                problem = (f"its weights add up to {total:.2f}% and {reference.name}'s to {total_before:.2f}%; "
+                           f"lines look missing")
     if problem is None:
         return
     kept = keep_rejected(fund, f"{fund['file_prefix']}_{as_of.isoformat()}.csv", csv_text)
@@ -1214,6 +1224,11 @@ def saved_dates(fund):
             for p in dated_files(fund_dir, fund["file_prefix"])] if fund_dir.exists() else []
 
 
+_failed = "FAILED"      # what a failure is logged as (see main: the first try is softer)
+_stale = set()           # funds found STALE in this run
+RETRY_WAIT_SECONDS = 60
+
+
 def fetch_dated(fund, since=None):
     """A fund with one file per day online: fetch every day we don't have yet, from `since`
     (or LOOKBACK_DAYS back) to today. That includes a gap before the newest saved day: a
@@ -1234,7 +1249,7 @@ def fetch_dated(fund, since=None):
             except NotPosted:
                 pass
             except FetchError as e:
-                log(f"[{name}] FAILED for {day}: {e}")
+                log(f"[{name}] {_failed} for {day}: {e}")
                 ok = False
             if since:
                 time.sleep(0.4)             # a long catch-up shouldn't hammer the site
@@ -1243,7 +1258,7 @@ def fetch_dated(fund, since=None):
         if have:
             log(f"[{name}] nothing new: still as of {max(have)}")
         else:
-            log(f"[{name}] FAILED: no file found since {start}")
+            log(f"[{name}] {_failed}: no file found since {start}")
             ok = False
     return ok
 
@@ -1260,7 +1275,7 @@ def fetch_fund(fund, since=None):
             as_of = save_day(fund, download(fund))
             ok = True
         except FetchError as e:
-            log(f"[{name}] FAILED: {e}")
+            log(f"[{name}] {_failed}: {e}")
             return False
     if as_of is None:
         return False
@@ -1269,6 +1284,7 @@ def fetch_fund(fund, since=None):
 
     missing = trading_days_missing(as_of, today_eastern())
     if missing >= STALE_DAYS:
+        _stale.add(name)
         log(f"[{name}] STALE: the fund is still posting the file as of {as_of}, and {missing} "
             f"trading days have passed with no new one. Check {fund['page']}: the download may have moved.")
         return False
@@ -1299,15 +1315,30 @@ def main(argv=None):
         since = date.fromisoformat(args[args.index("--since") + 1])
     if "--reconvert" in args:
         return reconvert(funds)
-    results = []
-    for fund in funds:
-        try:
-            results.append(fetch_fund(fund, since))
-        except Exception as e:      # one fund's surprise must not stop the funds after it
-            log(f"[{fund['slug']}] FAILED: unexpected error ({type(e).__name__}: {e})")
-            results.append(False)
+    global _failed
+    # A site that fails once usually answers a minute later (Akre's file gave 404s for a
+    # few minutes on Nov 30; some pages come back without their figures now and then). So
+    # a fund that failed is tried once more after all the others, and only a second failure
+    # counts. A STALE fund isn't tried again: its feed answers, it just isn't updating.
+    _failed = "failed (trying again after the other funds)"
+    _stale.clear()
+    results = {fund["slug"]: run_fund(fund, since) for fund in funds}
+    again = [f for f in funds if not results[f["slug"]] and f["slug"] not in _stale]
+    _failed = "FAILED"
+    if again:
+        time.sleep(RETRY_WAIT_SECONDS)
+        for fund in again:
+            results[fund["slug"]] = run_fund(fund, since)
     save_id_map()
-    return 0 if all(results) else 1
+    return 0 if all(results.values()) else 1
+
+
+def run_fund(fund, since):
+    try:
+        return fetch_fund(fund, since)
+    except Exception as e:      # one fund's surprise must not stop the funds after it
+        log(f"[{fund['slug']}] {_failed}: unexpected error ({type(e).__name__}: {e})")
+        return False
 
 
 if __name__ == "__main__":

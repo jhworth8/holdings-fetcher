@@ -23,9 +23,10 @@ csv_1124 = (FIXTURES / "sequoia_2026-11-24.csv").read_bytes().decode()
 real_response = json.dumps({"cached": "true; Cached time: 00:37:13", "data": csv_1124})
 csv_1125 = csv_1124.replace("as of 11/24/2026", "as of 11/25/2026").replace("817173.0000000", "900000.0000000")
 
-responses = []
+current = [None]     # this run's mocked response (the same one again if a fund is tried twice)
 fh.FUNDS = [f for f in fh.FUNDS if f["slug"] == "sequoia"]     # one fund, one mocked response per run
-fh.download = lambda fund: responses.pop(0)
+fh.download = lambda fund: current[0]
+fh.RETRY_WAIT_SECONDS = 0
 d = work / "data" / "sequoia"
 today = [date(2026, 11, 25)]           # pinned "today" (Eastern) for the stale-file alarm
 fh.today_eastern = lambda: today[0]
@@ -34,7 +35,7 @@ fh.today_eastern = lambda: today[0]
 def run(resp, on=None):
     if on:
         today[0] = on
-    responses.append(resp)
+    current[0] = resp
     return fh.main()
 
 
@@ -95,6 +96,40 @@ fh.WEIGHT_TOTAL_RANGE = (90, 110)
 check(run(csv_1127.replace("as of 11/27/2026", "as of 12/15/2026")) == 1 and "in the future" in log_text().splitlines()[-1]
       and not (d / "Sequoia_ETF_Holdings_2026-12-15.csv").exists(), "a file dated in the future is refused")
 
+# The audit's case: the last four lines lost (small holdings and cash, under 10% of the
+# fund) passed the 90-110% range. Against the last saved day's total, it doesn't.
+lines_1127 = csv_1127.split("\r\n")
+cut = "\r\n".join(lines_1127[:-4] + [""])
+check(90 <= fh.weight_total(cut) <= 95, "(a file missing its last three lines still adds up to over 90%)")
+check(run(cut.replace("as of 11/27/2026", "as of 11/30/2026"), on=date(2026, 11, 30)) == 1
+      and "lines look missing" in log_text().splitlines()[-1],
+      "a file missing its last three lines (5% of the fund) is refused: its weights fall short of the last day's")
+half_line = "\r\n".join(lines_1127[:-2] + [lines_1127[-2][:30], ""])
+check(run(half_line.replace("as of 11/27/2026", "as of 11/30/2026")) == 1 and "cut short" in log_text().splitlines()[-1],
+      "a file whose last line stops halfway is refused")
+
+# A site that fails once and answers a minute later: tried again after the other funds,
+# and the run is fine (no email).
+tries = []
+
+
+def flaky_download(fund):
+    tries.append(1)
+    if len(tries) == 1:
+        raise fh.FetchError("request failed after 3 tries: HTTP Error 404: Not Found")
+    return current[0]
+
+
+real_download = fh.download
+fh.download = flaky_download
+csv_1201 = csv_1127.replace("as of 11/27/2026", "as of 12/1/2026")
+check(run(csv_1201, on=date(2026, 12, 1)) == 0 and len(tries) == 2 and (d / "Sequoia_ETF_Holdings_2026-12-01.csv").exists()
+      and "failed (trying again after the other funds)" in log_text() and "FAILED: request failed" not in log_text(),
+      "a fund that fails once is tried again after the others; a second try that works means no failure")
+(d / "Sequoia_ETF_Holdings_2026-12-01.csv").unlink()
+fh.download = real_download
+today[0] = date(2026, 11, 30)
+
 # One fund's surprise must not stop the funds after it.
 real_funds, real_download = fh.FUNDS, fh.download
 fh.FUNDS = [dict(real_funds[0], slug="boom", file_prefix="Boom")] + real_funds
@@ -103,7 +138,7 @@ fh.FUNDS = [dict(real_funds[0], slug="boom", file_prefix="Boom")] + real_funds
 def exploding_download(fund):
     if fund["slug"] == "boom":
         raise RuntimeError("something nobody planned for")
-    return responses.pop(0)
+    return current[0]
 
 
 fh.download = exploding_download

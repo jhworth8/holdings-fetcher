@@ -11,8 +11,8 @@ refreshing, with an error only its owner sees. So these may never change:
   - what's in them: dates as YYYY-MM-DD, weights as fractions, identifiers as text
 
 What may change is how many old days history.csv holds: build_history.py keeps every day of
-about the last year and the last day of each month before that (DAILY_MONTHS), so the
-workbooks stop growing. Fewer rows is fine. Different columns is not.
+the last 3 months and the last day of each week back to a year (DAILY_MONTHS, KEEP_MONTHS),
+so the workbooks stop growing. Fewer rows is fine. Different columns is not.
 
 If this test fails, don't edit the lists below to make it pass. Change the code back, or
 add a new column next to the old one instead of replacing it.

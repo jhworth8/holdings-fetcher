@@ -7,12 +7,11 @@ Combine the saved days into one table per fund:
     data/funds.csv                     the list of funds that have a history.csv
     data/history_all_funds.csv         every fund's history.csv in one file: what the workbook loads
 
-history.csv doesn't grow forever. It holds every day of the current month and the
-DAILY_MONTHS months before it, and only the last day of each month before that (plus the
-very first saved day). So a workbook that loads it stays the size it reaches after about a
-year, and still shows trends back to the first day. Nothing is thrown away: the daily files
-stay, history_all_days.csv holds every day in one table, and changing DAILY_MONTHS rebuilds
-history.csv either way on the next run.
+history.csv doesn't grow forever. It holds every day of the last DAILY_MONTHS (3) months,
+the last day of each week before that back to KEEP_MONTHS (12) months, and nothing older.
+So a workbook that loads it stays about the size it reaches after a year. Nothing is thrown
+away: the daily files stay, history_all_days.csv holds every day in one table, and changing
+either number rebuilds history.csv on the next run.
 
 One row per holding per day. These are the files the Excel workbook loads (Power Query,
 refreshed when the workbook opens: it reads funds.csv, then each fund's history.csv), so
@@ -44,8 +43,8 @@ Columns:
 Then seven columns that compare each day with the saved day before it (blank on the first
 saved day). They're what the workbook's Activity sheet and money-flow charts read:
     Prev Date     the day before this one in the table (not always yesterday: some days
-                  were never saved, and old months are kept as their last day only, so a
-                  month-end row compares with the month-end before it)
+                  were never saved, and older weeks are kept as their last day only, so a
+                  week's row compares with the week before it)
     Prev Shares   shares held on Prev Date (0 = a new position)
     Fund Flow     the across-the-board share change between the two days: the median of
                   shares / Prev Shares over stocks held on both days, minus 1. When
@@ -89,6 +88,7 @@ them. The file is rewritten only when its contents change.
 Usage:  python build_history.py     (standard library only)
 """
 
+import calendar
 import csv
 import io
 import re
@@ -105,27 +105,42 @@ COLUMNS = ["Date", "Fund", "Name", "Symbol", "Identifier", "Group",
            "Price Change", "Contribution", "Split Adj"]
 
 
-# history.csv holds every saved day of the current month and this many months before it;
-# older months are kept as their last saved day. Raise it to load more daily detail (the
-# workbook gets bigger and slower), lower it for less. Either way history.csv is rebuilt
-# from the daily files on the next run, and every copy of the workbook follows.
-DAILY_MONTHS = 12
+# What history.csv (the workbook's data) holds, counting back from the newest saved day:
+# every saved day for DAILY_MONTHS months, then the last saved day of each week back to
+# KEEP_MONTHS months, and nothing older. (Asked for on Dec 1, 2026: "Daily for three months.
+# Weekly for the other nine months. Don't really need anything longer than a year ago.")
+# Every copy of the workbook downloads this table each time it opens, so this is what keeps
+# it quick: about 100 days of rows, whatever the year. Nothing is thrown away: the daily
+# files stay and history_all_days.csv holds every day. Change a number and the next run
+# rebuilds history.csv, and every copy of the workbook follows at its next refresh.
+DAILY_MONTHS = 3
+KEEP_MONTHS = 12
+
+
+def months_before(day, months):
+    """The same day of the month `months` months earlier (the month's last day if it's shorter)."""
+    m = day.year * 12 + day.month - 1 - months
+    year, month = divmod(m, 12)
+    return date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
 
 
 def daily_from(dates):
-    """The first day of the stretch history.csv holds in full: the 1st of the month that is
-    DAILY_MONTHS months before the newest saved day's month."""
-    newest = max(dates)
-    month = newest.year * 12 + newest.month - 1 - DAILY_MONTHS
-    return date(month // 12, month % 12 + 1, 1)
+    """The first day of the stretch history.csv holds in full: DAILY_MONTHS months before the
+    newest saved day."""
+    return months_before(max(dates), DAILY_MONTHS)
+
+
+def keep_from(dates):
+    """The oldest day history.csv can hold: KEEP_MONTHS months before the newest saved day."""
+    return months_before(max(dates), KEEP_MONTHS)
 
 
 def days_to_keep(dates):
-    """The saved days that go in history.csv: the first one ever, the last one of each old
-    month, and every day from daily_from() onward."""
-    dates, start = sorted(dates), daily_from(dates)
-    month_ends = {(d.year, d.month): d for d in dates if d < start}     # sorted: the last one wins
-    return sorted({dates[0], *month_ends.values(), *(d for d in dates if d >= start)})
+    """The saved days that go in history.csv: every day from daily_from() onward, and before
+    that the last saved day of each week (Monday to Sunday) from keep_from() onward."""
+    dates, start, oldest = sorted(dates), daily_from(dates), keep_from(dates)
+    week_ends = {d.isocalendar()[:2]: d for d in dates if oldest <= d < start}   # sorted: the last one wins
+    return sorted({*week_ends.values(), *(d for d in dates if d >= start)})
 
 
 # A split multiplies the share count by one of these (or divides, for a reverse split), and
@@ -314,8 +329,8 @@ def history_tables(fund):
     def table(dates, splits_by_day=None):
         """The rows for these days, each compared with the one before it in `dates`. With
         `splits_by_day` (the splits found day by day), the days may be far apart: every
-        split in between is applied, so a month-end row is right even though the split
-        happened mid-month. Returns (rows, {day: {key: split factor}})."""
+        split in between is applied, so a week's row is right even though the split
+        happened mid-week. Returns (rows, {day: {key: split factor}})."""
         rows, prev, prev_date, found = [], {}, None, {}
         for as_of in dates:
             day = one_day(as_of)
@@ -423,7 +438,7 @@ def write_history(fund):
         write_table(fund_dir / "history_all_days.csv", every_day)
         all_dates = {date.fromisoformat(r["Date"]) for r in every_day}
         if len(all_dates) > len(dates):
-            note = (f"; every day from {daily_from(all_dates)}, month-ends before "
+            note = (f"; every day from {daily_from(all_dates)}, weeks back to {keep_from(all_dates)} "
                     f"(all {len(all_dates)} days are in history_all_days.csv)")
     print(f"[{fund['slug']}] history.csv {'updated' if changed else 'unchanged'}: "
           f"{len(dates)} days, {len(rows)} rows, {span}{note}")

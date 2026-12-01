@@ -1,4 +1,4 @@
-"""The other funds' layouts, converted to the saved layout. Real downloads from Nov 29, 2026
+﻿"""The other funds' layouts, converted to the saved layout. Real downloads from Nov 29, 2026
 (tests/fixtures/other_funds/), with the network mocked out.
 
 Run from the project root:  python tests/test_convert.py   (standard library only)
@@ -27,7 +27,7 @@ def check(cond, msg):
         sys.exit(1)
 
 
-FUND = {f["slug"]: f for f in fh.FUNDS}
+FUND = {f["slug"]: f for f in fh.FUNDS + fh.PAUSED_FUNDS}     # the paused funds' layouts stay readable
 text = lambda name: (FIX / name).read_bytes().decode("utf-8")
 
 # ---- the trading-day calendar (two layouts date their file for the NEXT trading day)

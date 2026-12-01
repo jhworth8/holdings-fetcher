@@ -39,8 +39,13 @@ GitHub email the repo owner.
 """
 
 import csv
+import html
 import http.client
+import io
 import json
+import xml.etree.ElementTree as ET
+import zipfile
+from html.parser import HTMLParser
 import re
 import shutil
 import sys
@@ -78,33 +83,73 @@ FUNDS = [
         "form": {"fundID": "6604"},
         "page": "https://sequoia.filepoint.live/sequoia-etf",
     },
-    # Two more concentrated stock-picker ETFs whose administrator (Ultimus) publishes the
-    # very same file format as Sequoia's, so nothing else in this project needs to know
-    # about them. Added Nov 29, 2026; the fund doesn't offer past days, so their history
-    # starts with the first file saved here.
-    #
-    # Kovitz Core Equity ETF: same vendor and the same download-button request as Sequoia.
+    # The funds below were added on Dec 1, 2026 (the list the workbook's user follows, in
+    # his order). Only Simplify keeps past days online; for the rest, history starts with
+    # the first file saved here. Every date rule was settled by matching the prices in
+    # the file against known closing prices.
     {
-        "slug": "kovitz",
-        "ticker": "EQTY",
-        "name": "Kovitz Core Equity ETF (EQTY)",
-        "file_prefix": "Kovitz_Core_Equity_ETF_Holdings",
-        "url": "https://filepoint.live/kovitz/get_holdings_file.php",
-        "form": {"fundID": "1323"},
-        "page": "https://kovitz.filepoint.live/",
+        "slug": "primecap",
+        "ticker": "POMG",
+        "name": "PRIMECAP Odyssey Discovery ETF (POMG)",
+        "file_prefix": "PRIMECAP_Odyssey_Discovery_ETF_Holdings",
+        "url": "https://www.primecap.com/primecap-funds/etf/POMG-holdings.csv/",
+        "format": "primecap",
+        "page": "https://www.primecap.com/",
     },
-    # Diamond Hill Large Cap Concentrated ETF: the file sits at a fixed address.
     {
-        "slug": "diamond-hill",
-        "ticker": "DHLX",
-        "name": "Diamond Hill Large Cap Concentrated ETF (DHLX)",
-        "file_prefix": "Diamond_Hill_Large_Cap_Concentrated_ETF_Holdings",
-        "url": "https://www.diamond-hill.com/sitefiles/live/documents/etfs/holdings/diamond-hill-DHLX-holdings.csv",
-        "page": "https://www.diamond-hill.com/",
+        "slug": "baron-global",
+        "ticker": "BCGD",
+        "name": "Baron Global Durable Advantage ETF (BCGD)",
+        "file_prefix": "Baron_Global_Durable_Advantage_ETF_Holdings",
+        "url": "https://www.baroncapitalgroup.com/product-detail/baron-global-durable-advantage-etf-bcgd",
+        "format": "baron",
+        "page": "https://www.baroncapitalgroup.com/product-detail/baron-global-durable-advantage-etf-bcgd",
     },
-    # Funds in other layouts, converted on the way in. All checked on Nov 29, 2026 by
-    # matching the prices in each file against known closing prices, which is how the
-    # date rule of each layout was settled (see CONVERTERS).
+    {
+        "slug": "baron-smid",
+        "ticker": "BCSM",
+        "name": "Baron SMID Cap ETF (BCSM)",
+        "file_prefix": "Baron_SMID_Cap_ETF_Holdings",
+        "url": "https://www.baroncapitalgroup.com/product-detail/baron-smid-cap-etf-bcsm",
+        "format": "baron",
+        "page": "https://www.baroncapitalgroup.com/product-detail/baron-smid-cap-etf-bcsm",
+    },
+    {
+        "slug": "wasatch",
+        "ticker": "WSMD",
+        "name": "Wasatch Small/Mid Cap ETF (WSMD)",
+        "file_prefix": "Wasatch_Small_Mid_Cap_ETF_Holdings",
+        "url": "https://wasatchglobal.com/?action=download_etf_full_holdings&ticker=WSMD",
+        "format": "wasatch",
+        "page": "https://wasatchglobal.com/wasatch-us-smid-active-etf/",
+    },
+    {
+        "slug": "troweprice",
+        "ticker": "TCAF",
+        "name": "T. Rowe Price Capital Appreciation Equity ETF (TCAF)",
+        "file_prefix": "T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings",
+        "url": "https://www.troweprice.com/financial-intermediary/us/en/investments/etfs/capital-appreciation-equity-etf.html",
+        "format": "troweprice",
+        "page": "https://www.troweprice.com/financial-intermediary/us/en/investments/etfs/capital-appreciation-equity-etf.html",
+    },
+    {
+        "slug": "granny-smid",
+        "ticker": "GRNJ",
+        "name": "Fundstrat Granny Shots US Small- & Mid-Cap ETF (GRNJ)",
+        "file_prefix": "Granny_Shots_US_Small_Mid_Cap_ETF_Holdings",
+        "url": "https://grannyshots.com/fundstrat-granny-shots-us-small-mid-cap-etf/grnj-holdings/",
+        "format": "grannyshots",
+        "page": "https://grannyshots.com/fundstrat-granny-shots-us-small-mid-cap-etf/grnj-holdings/",
+    },
+    {
+        "slug": "granny-large",
+        "ticker": "GRNY",
+        "name": "Fundstrat Granny Shots US Large Cap ETF (GRNY)",
+        "file_prefix": "Granny_Shots_US_Large_Cap_ETF_Holdings",
+        "url": "https://grannyshots.com/fundstrat-granny-shots-us-large-cap-etf/grny-holdings/",
+        "format": "grannyshots",
+        "page": "https://grannyshots.com/fundstrat-granny-shots-us-large-cap-etf/grny-holdings/",
+    },
     {
         "slug": "akre",
         "ticker": "AKRE",
@@ -114,6 +159,81 @@ FUNDS = [
         "format": "usbank",
         "account": "AKRE",
         "page": "https://akre.filepoint.live/",
+    },
+    {
+        "slug": "aot",
+        "ticker": "AOTG",
+        "name": "AOT Growth and Innovation ETF (AOTG)",
+        "file_prefix": "AOT_Growth_and_Innovation_ETF_Holdings",
+        "url": "https://aotetf.com/",
+        "format": "aot",
+        "plain_agent": True,
+        "page": "https://aotetf.com/",
+    },
+    {
+        "slug": "wedbush",
+        "ticker": "IVES",
+        "name": "Dan IVES Wedbush AI Revolution ETF (IVES)",
+        "file_prefix": "Wedbush_AI_Revolution_ETF_Holdings",
+        "url": "https://www.wedbushfunds.com/assets/feeds/feeds.php?fund=IVES",
+        "format": "wedbush",
+        "plain_agent": True,
+        "page": "https://www.wedbushfunds.com/",
+    },
+    # Running Oak: the same vendor and request as Sequoia's.
+    {
+        "slug": "running-oak",
+        "ticker": "RUNN",
+        "name": "Running Oak Efficient Growth ETF (RUNN)",
+        "file_prefix": "Running_Oak_Efficient_Growth_ETF_Holdings",
+        "url": "https://filepoint.live/runningoak/get_holdings_file.php",
+        "form": {"fundID": "1363"},
+        "page": "https://www.runningoaketfs.com/fund.html",
+    },
+    {
+        "slug": "simplify",
+        "ticker": "PINK",
+        "name": "Simplify Health Care ETF (PINK)",
+        "file_prefix": "Simplify_Health_Care_ETF_Holdings",
+        "url": "https://www.simplify.us/sites/default/files/excel_holdings/{date:%Y_%m_%d}_Simplify_Portfolio_EOD_Tracker.xlsx",
+        "format": "simplify",
+        "account": "PINK",
+        "dated": True,
+        "page": "https://www.simplify.us/etfs/pink-simplify-health-care-etf",
+    },
+    # Tremblant: a U.S. Bank file, the same layout as Akre's.
+    {
+        "slug": "tremblant",
+        "ticker": "TOGA",
+        "name": "Tremblant Global ETF (TOGA)",
+        "file_prefix": "Tremblant_Global_ETF_Holdings",
+        "url": "https://tremblantetf.com/assets/data/FilepointTremblant.40M8.M8_ETF_Holdings.csv",
+        "format": "usbank",
+        "account": "TOGA",
+        "page": "https://tremblantetf.com/",
+    },
+]
+
+# Funds fetched from Nov 29 to Dec 1, 2026 and then dropped from the list. Their saved days
+# stay in data/; they're not fetched, and not in history_all_funds.csv or the workbook. To
+# bring one back, move its entry up into FUNDS.
+PAUSED_FUNDS = [
+    {
+        "slug": "kovitz",
+        "ticker": "EQTY",
+        "name": "Kovitz Core Equity ETF (EQTY)",
+        "file_prefix": "Kovitz_Core_Equity_ETF_Holdings",
+        "url": "https://filepoint.live/kovitz/get_holdings_file.php",
+        "form": {"fundID": "1323"},
+        "page": "https://kovitz.filepoint.live/",
+    },
+    {
+        "slug": "diamond-hill",
+        "ticker": "DHLX",
+        "name": "Diamond Hill Large Cap Concentrated ETF (DHLX)",
+        "file_prefix": "Diamond_Hill_Large_Cap_Concentrated_ETF_Holdings",
+        "url": "https://www.diamond-hill.com/sitefiles/live/documents/etfs/holdings/diamond-hill-DHLX-holdings.csv",
+        "page": "https://www.diamond-hill.com/",
     },
     {
         "slug": "oakmark",
@@ -134,8 +254,6 @@ FUNDS = [
         "format": "davis",
         "page": "https://www.davisetfs.com/",
     },
-    # These three keep every day's file online, so their history could be fetched back
-    # to Oct 1, 2026 on the day they were added, and a missed day is fetched later.
     {
         "slug": "brown-advisory",
         "ticker": "BAFE",
@@ -233,22 +351,35 @@ def trading_days_missing(as_of, today):
     return count
 
 
+BROWSER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
+# Some sites (behind Cloudflare) refuse a browser's name sent without the rest of what a
+# browser sends, and let a plainly named client in. A fund with "plain_agent" uses this.
+PLAIN_AGENT = "Mozilla/5.0 (compatible; holdings-fetcher/1.0)"
+
+
 def download(fund, day=None):
     """Ask for the fund's file and return the response text. With a "form", POST it exactly
     like the site's download button does; otherwise GET the file. `day` fills in the date
-    of a dated address."""
+    of a dated address. A fund whose holdings sit inside a web page (or need two requests)
+    has its own step in FETCHERS, which returns just the part with the holdings."""
     url = fund["url"].format(date=day) if day else fund["url"]
+    fetcher = FETCHERS.get(fund.get("format"))
+    if fetcher:
+        return fetcher(fund, url, day)
+    return request(fund, url, form=fund.get("form"), dated=day is not None)
+
+
+def request(fund, url, form=None, dated=False, binary=False):
+    """One HTTP request, retried. Returns the body as text (binary: one character per byte)."""
     headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
-        ),
+        "User-Agent": PLAIN_AGENT if fund.get("plain_agent") else BROWSER_AGENT,
         "Accept": "text/plain, */*; q=0.01",
         "Referer": fund["page"],
     }
     body, method = None, "GET"
-    if fund.get("form"):
-        body, method = urllib.parse.urlencode(fund["form"]).encode(), "POST"
+    if form:
+        body, method = urllib.parse.urlencode(form).encode(), "POST"
         headers.update({
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
             "X-Requested-With": "XMLHttpRequest",
@@ -259,11 +390,13 @@ def download(fund, day=None):
         try:
             req = urllib.request.Request(url, data=body, headers=headers, method=method)
             with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
+                if binary:
+                    return resp.read().decode("latin-1")
                 charset = resp.headers.get_content_charset() or "utf-8"
                 return resp.read().decode(charset, errors="replace")
         except urllib.error.HTTPError as e:
-            if e.code == 404 and day:
-                raise NotPosted(f"no file for {day}")
+            if e.code == 404 and dated:
+                raise NotPosted(f"no file at {url}")
             last_error = e
         except (OSError, http.client.HTTPException) as e:
             # OSError covers URLError, timeouts, resets and TLS errors; HTTPException covers
@@ -505,9 +638,392 @@ def convert_fpa(text, fund):
     return as_of, rows
 
 
+# ---- the funds added on Dec 1, 2026. Several publish their holdings inside a web page, or
+# need two requests; their step in FETCHERS fetches what's needed and returns only the part
+# with the holdings (a table as CSV, or the JSON), which is what raw/ keeps. Every date
+# rule below was settled by matching prices in the file against known closing prices.
+
+def money(text):
+    """'$1,438,813.98' -> 1438813.98 and '($13,649.11)' -> -13649.11 (negatives in brackets)."""
+    t = str(text or "").strip()
+    negative = t.startswith("(") and t.endswith(")")
+    n = to_number(t.strip("()"))
+    return -n if negative and n is not None else n
+
+
+def looks_like_cash_fund(name, shares, value):
+    """A money-market fund: a $1 unit (shares equal dollars, to 0.2%), and its name says what it is."""
+    return bool(shares and value and abs(value / shares - 1) < 0.002
+                and re.search(r"money|\bmm\b|csh|cash|govt|government|treas|oblig|liquid", name or "", re.I))
+
+
+def us_traded_id(cusip, isin, sedol):
+    """The ID the other funds' files use: the CUSIP when the ISIN is built from it (a US or
+    Canadian company, or an ADR), otherwise the SEDOL of the stock's home market."""
+    cusip, isin, sedol = (cusip or "").strip(), (isin or "").strip(), (sedol or "").strip()
+    if cusip and (isin[2:11] == pad(cusip, 9) or not sedol):
+        return pad(cusip, 9)
+    return pad(sedol, 7) or pad(cusip, 9)
+
+
+# The CUSIP of a US-traded stock, by its SEDOL ("SEDOL:2046251") or its US ticker
+# ("Ticker:AAPL"), for a fund whose file gives only SEDOLs even for US stocks (Wedbush), so
+# its stocks match the same stocks in the other funds. Learned from every file that gives
+# both (remember_id, remember_ticker) and kept in data/id_map.csv. A stock it doesn't know
+# yet keeps its SEDOL; when it's learned later, history.csv sees one ID replaced by another
+# with the same ticker and shares, and joins them (build_history.id_changes).
+ID_MAP_FILE = "id_map.csv"
+_id_map = None
+
+
+def id_map():
+    global _id_map
+    if _id_map is None:
+        _id_map = {}
+        path = DATA_DIR / ID_MAP_FILE
+        if path.exists():
+            for r in csv.DictReader(path.read_text(encoding="utf-8").splitlines()):
+                _id_map[f"{r['Kind']}:{r['Key']}"] = r["CUSIP"]
+    return _id_map
+
+
+def remember_id(sedol, cusip, isin=""):
+    """Learn a SEDOL -> CUSIP pair from a file that gives both for a US-traded stock."""
+    sedol, cusip = pad(sedol, 7), pad(cusip, 9)
+    if len(sedol) == 7 and len(cusip) == 9 and (not isin or isin[2:11] == cusip):
+        id_map().setdefault("SEDOL:" + sedol, cusip)
+
+
+def remember_ticker(ticker, cusip):
+    """Learn a US ticker -> CUSIP pair (a plain ticker: letters, maybe one dot or slash)."""
+    ticker, cusip = re.sub(r"\s+US$", "", (ticker or "").strip().upper()), (cusip or "").strip()
+    if re.fullmatch(r"[A-Z]{1,5}([./][A-Z])?", ticker) and re.fullmatch(r"[0-9A-Z]{8}[0-9]", cusip):
+        id_map()["Ticker:" + ticker] = cusip      # the newest wins: tickers are reused, rarely
+
+
+def cusip_for(sedol, ticker):
+    return id_map().get("SEDOL:" + sedol) or id_map().get("Ticker:" + (ticker or "").strip().upper())
+
+
+def save_id_map():
+    if _id_map is None:
+        return
+    path = DATA_DIR / ID_MAP_FILE
+    text = "Kind,Key,CUSIP\r\n" + "".join(f"{k.split(':', 1)[0]},{k.split(':', 1)[1]},{c}\r\n"
+                                           for k, c in sorted(_id_map.items()))
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+
+
+class _Tables(HTMLParser):
+    """Every <table> in a page as rows of cell texts."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables, self.row, self.cell = [], None, None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self.tables.append([])
+        elif tag == "tr" and self.tables:
+            self.row = []
+            self.tables[-1].append(self.row)
+        elif tag in ("td", "th") and self.row is not None:
+            self.cell = []
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cell is not None:
+            self.row.append(" ".join("".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr":
+            self.row = None
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell.append(data)
+
+
+def page_table(page, needed):
+    """The rows (header first) of the first table in `page` that has data rows and a header
+    row naming every column in `needed`."""
+    parser = _Tables()
+    parser.feed(page)
+    want = [n.lower() for n in needed]
+    for table in parser.tables:
+        for i, row in enumerate(table):
+            names = [c.lower() for c in row]
+            if all(w in names for w in want) and len(table) > i + 1:
+                return [r for r in table[i:] if any(c for c in r)]
+    raise FetchError(f"no table with the columns {needed} on the page; first 200 chars: {page[:200]!r}")
+
+
+def as_csv(rows):
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\r\n").writerows(rows)
+    return out.getvalue()
+
+
+def fetch_baron(fund, url, day):
+    """Baron: the file's name changes every day (BCSM-HOLDINGS-20261130-0.csv). The fund's
+    page names today's file, and the site's own download link adds an id."""
+    page = request(fund, url)
+    name = re.search(r'"field_etf_daily_holdings_json":\{[^{}]*?"current_file_name":"([^"]+)"', page)
+    link = re.search(r'/api/product/media/csv/[^"?]+\?product_type=etf-downloads&(?:amp;)?id=([0-9a-f-]+)', page)
+    if not (name and link):
+        raise FetchError(f"the fund's page no longer names its holdings file; first 200 chars: {page[:200]!r}")
+    try:
+        return request(fund, f"https://www.baroncapitalgroup.com/api/product/media/csv/{name.group(1)}"
+                             f"?product_type=etf-downloads&id={link.group(1)}")
+    except FetchError:
+        # The page can name a file before the site serves it. The page carries the same
+        # holdings as JSON: written out in the file's own layout, they read the same way.
+        at = page.find('"fund_api_data":', name.start())
+        if at < 0:
+            raise
+        data = json.JSONDecoder().raw_decode(page, at + len('"fund_api_data":'))[0]
+        keys = ["holding", "ticker", "weight", "market_value", "quantity", "cusip", "isin", "sedol", "currency_code"]
+        return as_csv([["Daily Holdings (from the fund's page)"],
+                       ["Holding", "Ticker", "Weight (%)", "Market Value ($)", "Quantity", "CUSIP", "ISIN", "SEDOL",
+                        "Currency Code"]]
+                      + [[r.get(k) or "" for k in keys] for r in data["data"]]
+                      + [["as of date", data["asofDate"]]])
+
+
+def convert_baron(text, fund):
+    """Baron's layout: a title line, a header, the stocks, cash, and a last line "as of
+    date",YYYY-MM-DD (the true as-of date). Dollars throughout, negatives in brackets."""
+    lines = text.lstrip(BOM).splitlines()
+    m = re.search(r'"?as of date"?,\s*(\d{4}-\d{2}-\d{2})', text)
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("Holding,"))
+    rows = []
+    for r in csv.DictReader(lines[start:]):
+        if (r["Holding"] or "").strip().lower() == "as of date" or not (r["Holding"] or "").strip():
+            continue
+        shares, value = to_number(r["Quantity"]), money(r["Market Value ($)"])
+        cash = not (r["Ticker"] or "").strip()
+        if not cash:
+            remember_id(r["SEDOL"], r["CUSIP"], r["ISIN"])
+        rows.append({"name": r["Holding"], "symbol": r["Ticker"],
+                     "identifier": "" if cash else us_traded_id(r["CUSIP"], r["ISIN"], r["SEDOL"]),
+                     "weight": to_number(r["Weight (%)"]), "price": 1.0 if cash else usd_price(value, shares),
+                     "shares": value if cash else shares, "value": value, "cash": cash})
+    return date.fromisoformat(m.group(1)), rows
+
+
+def convert_primecap(text, fund):
+    """PRIMECAP's layout. Like U.S. Bank's (its administrator), the date is the day the file
+    is for trading on, so the as-of date is the trading day before it. Money-market lines
+    are flagged, priced at 100 with dollars as shares."""
+    rows, as_of = [], None
+    for r in csv.DictReader(text.lstrip(BOM).splitlines()):
+        as_of = previous_trading_day(date.fromisoformat(r["as_of_date"].strip()[:10]))
+        cash = r["is_money_market"].strip() == "1"
+        shares, value = to_number(r["shares"]), to_number(r["market_value_amount"])
+        rows.append({"name": r["security"], "symbol": r["ticker"],
+                     "identifier": r["cusip"] if cash else pad(r["cusip"], 9),
+                     "weight": to_number(r["weight_percent"]), "price": 1.0 if cash else to_number(r["price_amount"]),
+                     "shares": value if cash else shares, "value": value, "cash": cash})
+    return as_of, rows
+
+
+def fetch_wasatch(fund, url, day):
+    """Wasatch's file has shares and weights but no dollars, so the fund's page is read too,
+    for its total assets (to the nearest $0.1 million) and their date."""
+    holdings = request(fund, url)
+    page = request(fund, fund["page"])
+    text = " ".join(re.sub(r"<[^>]+>", " ", page).split())
+    m = re.search(r"As of (\d{1,2}/\d{1,2}/\d{2,4}) Total Assets \$([\d.,]+)\s*([MB])", text)
+    if not m:
+        raise FetchError("the fund's page no longer shows its total assets")
+    total = to_number(m.group(2)) * (1e6 if m.group(3) == "M" else 1e9)
+    return f"Total Assets,{total:.0f},as of {m.group(1)} on the fund's page\r\n" + holdings
+
+
+def convert_wasatch(text, fund):
+    """Wasatch: shares and weights (2 decimals), true as-of date, and no dollars. Dollars
+    are estimated as weight x the fund's total assets from its page, so a stock's price
+    here is only good to about 1% (a small weight is rounded the most). Share counts,
+    weights and everything worked out from shares (fund flows, real changes) are exact."""
+    lines = text.lstrip(BOM).splitlines()
+    total = to_number(lines[0].split(",")[1])
+    rows, as_of = [], None
+    for r in csv.DictReader(lines[1:]):
+        as_of = date.fromisoformat(r["Effective Date"].strip())
+        weight, shares = to_number(r["Percent of Net Assets"]), to_number(r["Quantity"])
+        value = round(total * (weight or 0) / 100, 2)
+        cash = not (r["Ticker"] or "").strip()
+        if not cash:
+            remember_id(r["SEDOL"], r["CUSIP"])
+        rows.append({"name": r["Company"], "symbol": r["Ticker"],
+                     "identifier": r["CUSIP"] if cash else pad(r["CUSIP"], 9),
+                     "weight": weight, "price": 1.0 if cash else usd_price(value, shares),
+                     "shares": value if cash else shares, "value": value, "cash": cash})
+    return as_of, rows
+
+
+def convert_wedbush(text, fund):
+    """Wedbush: JSON; the holdings are rows of ticker, name, SEDOL, shares, dollars, weight.
+    True as-of date. Only SEDOLs, even for US stocks: see id_map()."""
+    holdings = json.loads(text)["holdings"]
+    rows = []
+    for ticker, name, sedol, shares, value, weight in holdings["rows"]:
+        cash = looks_like_cash_fund(name, shares, value)
+        sedol = pad(str(sedol or ""), 7)
+        rows.append({"name": re.sub(r"\s+[A-Z]{3}\s+[\d.]+$", "", name or ""), "symbol": ticker,
+                     "identifier": sedol if cash else cusip_for(sedol, ticker) or sedol,
+                     "weight": weight, "price": 1.0 if cash else usd_price(value, shares),
+                     "shares": value if cash else shares, "value": value, "cash": cash})
+    return date.fromisoformat(holdings["asof"][:10]), rows
+
+
+def fetch_troweprice(fund, url, day):
+    """T. Rowe Price: the fund's page carries every holding as JSON in an attribute of its
+    holdings component. Returns that JSON's date and holdings, one holding per line."""
+    page = request(fund, url)
+    m = re.search(r'<pop-holdings-component[^>]*?data-component-object="([^"]*)"', page)
+    if not m:
+        raise FetchError(f"no holdings on the fund's page; first 200 chars: {page[:200]!r}")
+    full = json.loads(html.unescape(m.group(1)))["full"]
+    return ('{"effectiveDate": ' + json.dumps(full["effectiveDate"]) + ', "holdings": [\n'
+            + ",\n".join(json.dumps(h, sort_keys=True) for h in full["holdings"]) + "\n]}\n")
+
+
+def convert_troweprice(text, fund):
+    """T. Rowe Price: the page's date is the day it's for trading on (its values are the
+    previous close), so the as-of date is the trading day before it. Weights in percent."""
+    data = json.loads(text)
+    rows = []
+    for h in data["holdings"]:
+        ident, shares, value = h.get("prioritizedIdentifier"), h.get("shareQuantity"), h.get("marketValue")
+        cash = not ident and not h.get("tickerSymbol")
+        rows.append({"name": h.get("name"), "symbol": h.get("tickerSymbol") or "",
+                     "identifier": "" if cash else ident,
+                     "weight": h.get("percentageTotalNetAssets"), "price": 1.0 if cash else usd_price(value, shares),
+                     "shares": value if cash else shares, "value": value, "cash": cash})
+    return previous_trading_day(date.fromisoformat(data["effectiveDate"][:10])), rows
+
+
+def fetch_grannyshots(fund, url, day):
+    """Fundstrat Granny Shots: the holdings are a table in the page, dated in a line above it."""
+    page = request(fund, url)
+    m = re.search(r"Holdings as of\s+([A-Z][a-z]+ \d{1,2}, \d{4})", page)
+    if not m:
+        raise FetchError(f"no 'Holdings as of' date on the page; first 200 chars: {page[:200]!r}")
+    table = page_table(page, ["Ticker", "CUSIP", "Weight", "Shares", "Market Value"])
+    return as_csv([["Holdings as of", m.group(1)]] + [r[:9] for r in table])
+
+
+def convert_grannyshots(text, fund):
+    """Granny Shots: the page's date is the day it's for trading on (its values are the
+    previous close), so the as-of date is the trading day before it. Its "Last Price" is a
+    later quote: price here is value / shares."""
+    lines = text.lstrip(BOM).splitlines()
+    as_of = previous_trading_day(datetime.strptime(next(csv.reader(lines[:1]))[1], "%B %d, %Y").date())
+    rows = []
+    for r in csv.DictReader(lines[1:]):
+        shares, value = to_number(r["Shares"]), money(r["Market Value"])
+        cash = not (r["CUSIP"] or "").strip() or looks_like_cash_fund(r["Name"], shares, value)
+        rows.append({"name": r["Name"], "symbol": r["Ticker"],
+                     "identifier": r["CUSIP"] if cash else pad(r["CUSIP"], 9),
+                     "weight": to_number(r["Weight"]), "price": 1.0 if cash else usd_price(value, shares),
+                     "shares": value if cash else shares, "value": value, "cash": cash})
+    return as_of, rows
+
+
+def fetch_aot(fund, url, day):
+    """AOT: the holdings are a table on the fund's home page."""
+    page = request(fund, url)
+    return as_csv(page_table(page, ["TICKER", "CUSIP", "SHARES", "PRICE", "EFFECTIVE_DATE"]))
+
+
+def convert_aot(text, fund):
+    """AOT: a U.S. Bank-style list. EFFECTIVE_DATE is the day it's for trading on, so the
+    as-of date is the trading day before it. Dollars are shares x price (the page shows
+    them only in millions). A money-market fund is priced at 100 per 100 dollars."""
+    rows, as_of = [], None
+    for r in csv.DictReader(text.lstrip(BOM).splitlines()):
+        if not (r.get("EFFECTIVE_DATE") or "").strip():
+            continue
+        as_of = previous_trading_day(to_date(r["EFFECTIVE_DATE"]))
+        shares, price = to_number(r["SHARES"]), to_number(r["PRICE"])
+        cash = (not (r["CUSIP"] or "").strip() or "cash" in (r["TICKER"] or "").lower()
+                or bool(re.search(r"money market|obligations fund|treasury.*fund", r["NAME"] or "", re.I)))
+        value = shares if cash else round((shares or 0) * (price or 0), 2)
+        rows.append({"name": r["NAME"], "symbol": r["TICKER"],
+                     "identifier": r["CUSIP"] if cash else pad(r["CUSIP"], 9),
+                     "weight": to_number(r["% OF NET ASSETS"]), "price": 1.0 if cash else price,
+                     "shares": shares, "value": value, "cash": cash})
+    return as_of, rows
+
+
+def xlsx_rows(data):
+    """The first sheet of an .xlsx file (bytes) as rows of cell texts."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+            shared.append("".join(t.text or "" for t in si.iter(f"{{{ns['m']}}}t")))
+    sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    rows = []
+    for row in sheet.iter(f"{{{ns['m']}}}row"):
+        cells = {}
+        for c in row.findall("m:c", ns):
+            col = re.match(r"[A-Z]+", c.get("r")).group(0)
+            index = 0
+            for ch in col:
+                index = index * 26 + ord(ch) - 64
+            kind, v = c.get("t"), c.find("m:v", ns)
+            if kind == "inlineStr":
+                text = "".join(t.text or "" for t in c.iter(f"{{{ns['m']}}}t"))
+            elif kind == "s" and v is not None:
+                text = shared[int(v.text)]
+            else:
+                text = v.text if v is not None else ""
+            cells[index - 1] = text or ""
+        rows.append([cells.get(i, "") for i in range(max(cells) + 1)] if cells else [])
+    return rows
+
+
+def fetch_simplify(fund, url, day):
+    """Simplify: one Excel file a day for all its ETFs. Returns its date line, its header
+    and this fund's rows, as CSV."""
+    rows = xlsx_rows(request(fund, url, dated=day is not None, binary=True).encode("latin-1"))
+    head = next(i for i, r in enumerate(rows) if r and r[0].strip().upper() == "FUND NAME")
+    mine = [r for r in rows[head + 1:] if r and r[0].strip() == fund["account"]]
+    stamp = next((c for c in rows[0] if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}|\d{5}(\.0+)?", c.strip())), "")
+    if not mine:
+        raise FetchError(f"no {fund['account']} rows in the file")
+    return as_csv([["as of", stamp]] + [rows[head]] + mine)
+
+
+def convert_simplify(text, fund):
+    """Simplify: true as-of date (in the file's first row); weights as fractions."""
+    lines = text.lstrip(BOM).splitlines()
+    stamp = next(csv.reader(lines[:1]))[1].strip()
+    as_of = (to_date(stamp) if "/" in stamp else date(1899, 12, 30) + timedelta(days=int(float(stamp))))
+    rows = []
+    for r in csv.DictReader(lines[1:]):
+        shares, value = to_number(r["Quantity"]), to_number(r["Market Value/Exposure"])
+        cash = (r["TICKER"] or "").strip().lower() == "cash" or looks_like_cash_fund(r["SECURITY DESCRIPTION"], shares, value)
+        if not cash:
+            remember_id(r["SEDOL"], r["CUSIP"], r["ISIN"])
+        weight = to_number(r["Weight"])
+        rows.append({"name": re.sub(r"\s+[A-Z]{3}\s+[\d.]+$|\s+NPV$", "", r["SECURITY DESCRIPTION"]), "symbol": r["TICKER"],
+                     "identifier": "" if cash else us_traded_id(r["CUSIP"], r["ISIN"], r["SEDOL"]),
+                     "weight": None if weight is None else weight * 100,
+                     "price": 1.0 if cash else usd_price(value, shares),
+                     "shares": value if cash else shares, "value": value, "cash": cash})
+    return as_of, rows
+
+
 CONVERTERS = {"usbank": convert_usbank, "oakmark": convert_oakmark, "davis": convert_davis,
-              "sei": convert_sei, "fpa": convert_fpa}
-RAW_EXTENSION = {"sei": "txt"}
+              "sei": convert_sei, "fpa": convert_fpa, "baron": convert_baron, "primecap": convert_primecap,
+              "wasatch": convert_wasatch, "wedbush": convert_wedbush, "troweprice": convert_troweprice,
+              "grannyshots": convert_grannyshots, "aot": convert_aot, "simplify": convert_simplify}
+FETCHERS = {"baron": fetch_baron, "wasatch": fetch_wasatch, "troweprice": fetch_troweprice,
+            "grannyshots": fetch_grannyshots, "aot": fetch_aot, "simplify": fetch_simplify}
+RAW_EXTENSION = {"sei": "txt", "wedbush": "json", "troweprice": "json"}
 
 
 def standard_csv(fund, as_of, rows):
@@ -574,7 +1090,22 @@ def weight_total(csv_text):
     return total
 
 
-def checked(fund, as_of, csv_text):
+def keep_rejected(fund, file_name, text):
+    """Keep a download that wasn't saved as a day in data/<fund>/rejected/, so it can be
+    looked at, and converted later with a fixed converter (--reconvert reads raw/)."""
+    kept = DATA_DIR / fund["slug"] / "rejected" / file_name
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    if not kept.exists() or kept.read_bytes() != text.encode("utf-8"):
+        kept.write_bytes(text.encode("utf-8"))
+    return kept
+
+
+def served_name(fund, day):
+    ext = RAW_EXTENSION.get(fund.get("format"), "csv")
+    return f"{fund['file_prefix']}_{day.isoformat()}_as_served.{ext}"
+
+
+def checked(fund, as_of, csv_text, served=None):
     """Raise FetchError if a download that parsed fine still can't be right: dated in the
     future, cut off, or with weights that don't add up to about 100%. These are the ways a
     half-sent file or a quiet change of layout would otherwise become a saved day, and show
@@ -597,18 +1128,16 @@ def checked(fund, as_of, csv_text):
                 problem = f"it has {rows} rows and {reference.name} has {before}; it looks cut off"
     if problem is None:
         return
-    kept = DATA_DIR / fund["slug"] / "rejected" / f"{fund['file_prefix']}_{as_of.isoformat()}.csv"
-    kept.parent.mkdir(parents=True, exist_ok=True)
-    if not kept.exists() or kept.read_bytes() != csv_text.encode("utf-8"):
-        kept.write_bytes(csv_text.encode("utf-8"))
+    kept = keep_rejected(fund, f"{fund['file_prefix']}_{as_of.isoformat()}.csv", csv_text)
+    if served is not None and fund.get("format", "ultimus") != "ultimus":
+        keep_rejected(fund, served_name(fund, as_of), served)      # the download itself, too
     raise FetchError(f"the file as of {as_of} was not saved: {problem}. It's kept as "
                      f"{kept.relative_to(DATA_DIR.parent).as_posix()}; if it is right after all, "
                      f"move it up one folder")
 
 
 def raw_path(fund, as_of):
-    ext = RAW_EXTENSION.get(fund.get("format"), "csv")
-    return DATA_DIR / fund["slug"] / "raw" / f"{fund['file_prefix']}_{as_of.isoformat()}_as_served.{ext}"
+    return DATA_DIR / fund["slug"] / "raw" / served_name(fund, as_of)
 
 
 # ---------------------------------------------------------------- saving
@@ -618,8 +1147,21 @@ def save_day(fund, response_text):
     Raises FetchError when the download isn't a holdings file."""
     name = fund["slug"]
     fund_dir = DATA_DIR / name
-    as_of, csv_text = to_standard(fund, response_text)
-    checked(fund, as_of, csv_text)
+    try:
+        as_of, csv_text = to_standard(fund, response_text)
+    except FetchError:
+        # A layout the converter doesn't know yet: keep what was served (one file per fund
+        # per day), so the day can still be converted once the converter is fixed. A short
+        # answer (an error page, an empty body) isn't worth keeping.
+        if fund.get("format", "ultimus") != "ultimus" and len(response_text) > 2000:
+            keep_rejected(fund, served_name(fund, today_eastern()).replace("_as_served", "_unreadable"),
+                          response_text)
+        raise
+    checked(fund, as_of, csv_text, response_text)
+    for line in data_rows(csv_text):                # US tickers and their CUSIPs, for id_map()
+        parts = [x.strip() for x in line.split(",")]
+        if len(parts) >= 8 and parts[-6] != "CASH":
+            remember_ticker(parts[-6], parts[-7])
     fund_dir.mkdir(parents=True, exist_ok=True)
     if fund.get("format", "ultimus") != "ultimus":       # keep what the fund actually served
         raw = raw_path(fund, as_of)
@@ -740,6 +1282,7 @@ def main(argv=None):
         except Exception as e:      # one fund's surprise must not stop the funds after it
             log(f"[{fund['slug']}] FAILED: unexpected error ({type(e).__name__}: {e})")
             results.append(False)
+    save_id_map()
     return 0 if all(results) else 1
 
 

@@ -91,8 +91,17 @@ def is_cash_like(h):
     text = f"{h['name']} {h['symbol']} {h['identifier']}".lower()
     if re.search(r"receivable|payable|recpay|sweep|money market|\bcash\b", text):
         return True
-    # currency lines, e.g. EURO with identifier "EUR" and no symbol
-    return not h["symbol"] and re.fullmatch(r"[A-Z]{3}", h["identifier"] or "") is not None
+    # A money-market fund under a short name ("STATE ST GOVT MM", "SS-INS TR MM-PRM"): a $1
+    # unit (its shares equal its dollars, to 0.2%), and the name says what it is. Both are
+    # needed, so a $1 stock isn't taken for cash.
+    shares, value = h.get("shares"), h.get("value")
+    if (shares and value and abs(value / shares - 1) < 0.002
+            and re.search(r"\bmm\b|money|\bmmf\b|csh|govt|gov't|government|treas|oblig|liquid|"
+                          r"\bportfolio\b|\bfund\b|\binst\b|institutional", text)):
+        return True
+    # currency lines: EURO with identifier "EUR" and no symbol, or US DOLLARS, USD, USD
+    ident = h["identifier"] or ""
+    return re.fullmatch(r"[A-Z]{3}", ident) is not None and h["symbol"] in ("", ident)
 
 
 def read_holdings(path):

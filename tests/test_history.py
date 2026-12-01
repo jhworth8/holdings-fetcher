@@ -1,4 +1,4 @@
-"""build_history.py: real launch-day and Nov 24 files plus a simulated Nov 25, combined.
+﻿"""build_history.py: real launch-day and Nov 24 files plus a simulated Nov 25, combined.
 
 Run from the project root:  python tests/test_history.py   (standard library only)
 """
@@ -166,19 +166,19 @@ check(bh.id_changes({1: ch.read_holdings(d / "Sequoia_ETF_Holdings_2026-11-30.cs
 (d / "other.tmp").unlink()
 
 # One fund's unreadable file must not stop the other funds, or take a fund out of the workbook.
-k = work / "data" / "kovitz"
+k = work / "data" / "running-oak"
 k.mkdir()
-good = csv_1124.decode().replace("Sequoia ETF", "Kovitz Core Equity ETF")
-(k / "Kovitz_Core_Equity_ETF_Holdings_2026-11-24.csv").write_text(good, encoding="utf-8", newline="")
+good = csv_1124.decode().replace("Sequoia ETF", "Running Oak Efficient Growth ETF")
+(k / "Running_Oak_Efficient_Growth_ETF_Holdings_2026-11-24.csv").write_text(good, encoding="utf-8", newline="")
 check(bh.main() == 0 and (k / "history.csv").exists(), "a second fund gets its own history.csv")
 funds_csv = lambda: (work / "data" / "funds.csv").read_text(encoding="utf-8")
-check("kovitz,EQTY" in funds_csv() and "sequoia,SEQ" in funds_csv(), "funds.csv lists both funds")
-kovitz_before = (k / "history.csv").read_bytes()
-(k / "Kovitz_Core_Equity_ETF_Holdings_2026-11-25.csv").write_text("this is not a holdings file\n", encoding="utf-8")
+check("running-oak,RUNN" in funds_csv() and "sequoia,SEQ" in funds_csv(), "funds.csv lists both funds")
+runn_before = (k / "history.csv").read_bytes()
+(k / "Running_Oak_Efficient_Growth_ETF_Holdings_2026-11-25.csv").write_text("this is not a holdings file\n", encoding="utf-8")
 csv_1127 = csv_1125.replace("as of 11/25/2026", "as of 11/27/2026")
 (d / "Sequoia_ETF_Holdings_2026-11-27.csv").write_bytes(csv_1127.encode())
 check(bh.main() == 1, "a fund with an unreadable file makes the build exit 1 (GitHub emails)")
 check("2026-11-27" in path.read_text(encoding="utf-8"), "the other fund's history.csv is still rebuilt")
-check((k / "history.csv").read_bytes() == kovitz_before and "kovitz,EQTY" in funds_csv(),
+check((k / "history.csv").read_bytes() == runn_before and "running-oak,RUNN" in funds_csv(),
       "the broken fund keeps its last good history.csv and stays in funds.csv")
 print("\nAll history tests passed.")

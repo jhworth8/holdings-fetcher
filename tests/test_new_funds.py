@@ -1,0 +1,194 @@
+"""The funds added on Dec 1, 2026: each one's layout read from a real download of that day
+(tests/fixtures/new_funds/; web pages are gzipped), with the network mocked out. Also the
+cash rule, the SEDOL -> CUSIP table, and keeping a download that couldn't be saved.
+
+Run from the project root:  python tests/test_new_funds.py   (standard library only)
+"""
+import gzip
+import shutil
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FIX = Path(__file__).resolve().parent / "fixtures" / "new_funds"
+
+work = Path(tempfile.mkdtemp())
+for name in ("fetch_holdings.py", "compare_holdings.py", "build_history.py"):
+    shutil.copy(ROOT / name, work)
+sys.path.insert(0, str(work))
+import fetch_holdings as fh  # noqa: E402
+import compare_holdings as ch  # noqa: E402
+
+
+def check(cond, msg):
+    print(("PASS  " if cond else "FAIL  ") + msg)
+    if not cond:
+        sys.exit(1)
+
+
+FUND = {f["slug"]: f for f in fh.FUNDS}
+text = lambda name: (FIX / name).read_bytes().decode("utf-8")
+page = lambda name: gzip.decompress((FIX / name).read_bytes()).decode("utf-8")
+total = lambda hs: sum(h["weight"] or 0 for h in hs.values())
+
+check([f["ticker"] for f in fh.FUNDS] == ["SEQ", "POMG", "BCGD", "BCSM", "WSMD", "TCAF", "GRNJ", "GRNY", "AKRE",
+                                         "AOTG", "IVES", "RUNN", "PINK", "TOGA"],
+      "the fourteen funds, in the order asked for")
+check({f["ticker"] for f in fh.PAUSED_FUNDS} == {"EQTY", "DHLX", "OAKM", "DUSA", "BAFE", "GQGU", "FPAG"},
+      "the seven earlier funds are paused, not deleted")
+
+
+def mock(*answers):
+    """fh.request answers these, in order; a FetchError instance is raised instead."""
+    queue, asked = list(answers), []
+
+    def request(fund, url, form=None, dated=False, binary=False):
+        asked.append(url)
+        answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    fh.request = request
+    return asked
+
+
+def save(slug, served):
+    """Save one download the way a run does, and read it back like every later step does."""
+    fund = FUND[slug]
+    as_of = fh.save_day(fund, served)
+    saved = fh.DATA_DIR / slug / f"{fund['file_prefix']}_{as_of.isoformat()}.csv"
+    read_date, holdings = ch.read_holdings(saved)
+    assert read_date == as_of
+    assert fh.raw_path(fund, as_of).read_bytes() == served.encode("utf-8"), "download kept as served"
+    stocks = {k: h for k, h in holdings.items() if not ch.is_cash_like(h)}
+    cash = {k: h for k, h in holdings.items() if ch.is_cash_like(h)}
+    return as_of, holdings, stocks, cash
+
+
+# ---- PRIMECAP (POMG): a U.S. Bank-style date, money-market lines flagged
+as_of, all_, stocks, cash = save("primecap", text("primecap_pomg.csv"))
+check(as_of == date(2026, 11, 30), "POMG: file dated 12/01 is saved as of 11/30 (its prices are 11/30's closes)")
+x = all_["98423F109"]
+check(x["symbol"] == "XMTR" and x["shares"] == 51250 and x["value"] == 5877350 and x["price"] == 114.68,
+      "POMG: Xometry read exactly (thousands separators in shares)")
+check(len(stocks) == 66 and len(cash) == 4 and abs(total(all_) - 100) < 0.1,
+      f"POMG: 66 stocks, 4 cash lines (3 money-market funds priced at 100, and Cash & Other); weights {total(all_):.2f}%")
+
+# ---- Baron (BCGD, BCSM): today's file is named on the fund's page
+asked = mock(page("baron_bcgd_page.html.gz"), text("baron_bcgd.csv"))
+served = fh.download(FUND["baron-global"])
+check(served == text("baron_bcgd.csv") and "/api/product/media/csv/BCGD-HOLDINGS-20261127-0.csv?product_type=etf-downloads&id="
+      in asked[1], "BCGD: the file named on the page is the one asked for, with the site's id")
+as_of, all_, stocks, cash = save("baron-global", served)
+check(as_of == date(2026, 11, 27), "BCGD: as-of date from the file's last line")
+check(all_["92826C839"]["shares"] == 1609 and all_["92826C839"]["value"] == 691162.04, "BCGD: Visa read exactly")
+check(all_["BLDBN41"]["symbol"] == "ATCO A" and "6010906" in all_ and "4942818" in all_,
+      "BCGD: stocks traded abroad are keyed by SEDOL (Atlas Copco, Ajinomoto, Samsung's London GDR)")
+check(len(stocks) == 40 and len(cash) == 2 and any(h["value"] == -1916.94 for h in cash.values()),
+      "BCGD: 40 stocks; 2 cash lines, one negative (written in brackets in the file)")
+by_csv = {k: (h["shares"], h["value"]) for k, h in all_.items()}
+shutil.rmtree(fh.DATA_DIR / "baron-global")
+mock(page("baron_bcgd_page.html.gz"), fh.FetchError("request failed after 3 tries: HTTP Error 404"))
+served = fh.download(FUND["baron-global"])
+as_of2, all2, _, _ = save("baron-global", served)
+check(as_of2 == as_of and {k: (h["shares"], h["value"]) for k, h in all2.items()} == by_csv,
+      "BCGD: when the named file isn't served yet, the holdings on the page itself give the same day")
+shutil.rmtree(fh.DATA_DIR / "baron-global")
+as_of, all_, stocks, cash = save("baron-smid", text("baron_bcsm.csv"))
+check(as_of == date(2026, 11, 30) and len(stocks) == 50 and all_["781154109"]["symbol"] == "RBRK",
+      "BCSM: 50 stocks as of 11/30")
+
+# ---- Wasatch (WSMD): no dollars in the file; total assets from the fund's page
+mock(text("wasatch_wsmd.csv"), page("wasatch_page.html.gz"))
+served = fh.download(FUND["wasatch"])
+check(served.startswith("Total Assets,13300000,as of 11/27/26"), "WSMD: total assets ($13.3M) and their date from the page")
+as_of, all_, stocks, cash = save("wasatch", served)
+k = all_["49714P108"]
+check(as_of == date(2026, 11, 27) and k["shares"] == 682 and k["weight"] == 2.14 and k["value"] == 284620,
+      "WSMD: Kinsale's shares and weight exact; dollars = 2.14% x $13.3M")
+check(len(stocks) == 89 and len(cash) == 2, "WSMD: 89 stocks; 'Us Dollar' and 'Net Other Assets' are cash")
+
+# ---- T. Rowe Price (TCAF): JSON inside the page
+mock(page("troweprice_tcaf_page.html.gz"))
+as_of, all_, stocks, cash = save("troweprice", fh.download(FUND["troweprice"]))
+m = all_["594918104"]
+check(as_of == date(2026, 11, 30), "TCAF: page dated 12/01 is saved as of 11/30")
+check(m["symbol"] == "MSFT" and m["shares"] == 1154669 and m["value"] == 562554736.8, "TCAF: Microsoft read exactly")
+check(len(stocks) == 96 and len(cash) == 1 and "990ADYBN0" in stocks and abs(total(all_) - 100) < 0.01,
+      "TCAF: 96 holdings including private ones (no ticker), 1 cash line, weights 100%")
+
+# ---- Granny Shots (GRNY, GRNJ): a table in the page
+mock(page("grannyshots_grny_page.html.gz"))
+as_of, all_, stocks, cash = save("granny-large", fh.download(FUND["granny-large"]))
+a = all_["037833100"]
+check(as_of == date(2026, 11, 30) and a["shares"] == 230012 and a["value"] == 81424248,
+      "GRNY: 'Holdings as of December 1' is saved as of 11/30; Apple read exactly")
+check(abs(a["price"] - 81424248 / 230012) < 1e-9, "GRNY: price is value / shares, not the page's later 'Last Price'")
+check(len(stocks) == 45 and not cash, "GRNY: 45 stocks, no cash line in the table")
+
+# ---- AOT (AOTG): a table on the home page; money-market priced per 100
+mock(page("aot_aotg_page.html.gz"))
+as_of, all_, stocks, cash = save("aot", fh.download(FUND["aot"]))
+n = all_["67066G104"]
+check(as_of == date(2026, 11, 30) and n["shares"] == 61512 and abs(n["value"] - 61512 * 152.55) < 0.01,
+      "AOTG: saved as of 11/30; NVIDIA's dollars = shares x price")
+check(len(stocks) == 45 and len(cash) == 2 and abs(sum(h["value"] for h in cash.values()) - (165136.89 - 43792.81)) < 0.01,
+      "AOTG: 45 stocks; the money-market fund counts its shares as dollars, not x 100")
+
+# ---- Wedbush (IVES): SEDOLs only; the table of known CUSIPs makes them match other funds
+check(fh.cusip_for("2046251", "AAPL") == "037833100", "the CUSIP table learned Apple from GRNY's file")
+as_of, all_, stocks, cash = save("wedbush", text("wedbush_ives.json"))
+check(as_of == date(2026, 11, 30) and all_["037833100"]["symbol"] == "AAPL",
+      "IVES: Apple (SEDOL 2046251) is saved under its CUSIP, like in every other fund")
+check(len(stocks) == 30 and len(cash) == 1 and abs(total(all_) - 100) < 0.01,
+      "IVES: 30 stocks; the money-market fund (priced $1.0001) is cash")
+
+# ---- Tremblant (TOGA, U.S. Bank layout) and Running Oak (RUNN, Sequoia's layout)
+as_of, all_, stocks, cash = save("tremblant", text("usbank_toga.csv"))
+check(as_of == date(2026, 11, 30) and len(stocks) == 29 and len(cash) == 2, "TOGA: file dated 12/01 saved as of 11/30")
+fund = FUND["running-oak"]
+as_of = fh.save_day(fund, text("ultimus_runn.json"))
+_, all_ = ch.read_holdings(fh.DATA_DIR / "running-oak" / f"{fund['file_prefix']}_{as_of.isoformat()}.csv")
+cash = [h["name"] for h in all_.values() if ch.is_cash_like(h)]
+check(as_of == date(2026, 11, 30) and len(all_) - len(cash) == 64 and "US DOLLARS" in cash,
+      "RUNN: 64 stocks; 'US DOLLARS, USD, USD' is cash")
+
+# ---- Simplify (PINK): one Excel file for all its ETFs, one per day online
+asked = mock((FIX / "simplify_2026_11_30.xlsx").read_bytes().decode("latin-1"))
+served = fh.download(FUND["simplify"], date(2026, 11, 30))
+check(asked[0].endswith("/2026_11_30_Simplify_Portfolio_EOD_Tracker.xlsx"), "PINK: the day's file is asked for by date")
+as_of, all_, stocks, cash = save("simplify", served)
+r = all_["03969K108"]
+check(as_of == date(2026, 11, 30) and r["symbol"] == "ARQT" and r["shares"] == 1043342,
+      "PINK: as-of date from the file; only PINK's rows taken from the file of 38 funds")
+check(len(stocks) == 53 and len(cash) == 1 and abs(total(all_) - 100) < 0.01, "PINK: 53 stocks, weights 100% (fractions x 100)")
+
+# ---- the cash rule (an audit found Diamond Hill's money-market fund counted as a stock)
+line = lambda name, sym, ident, shares, value: {"name": name, "symbol": sym, "identifier": ident,
+                                                "shares": shares, "value": value}
+check(ch.is_cash_like(line("STATE ST GOVT MM", "", "857492706", 655514.08, 655514.08)),
+      "a money-market fund with a short name ($1 a share, 'GOVT MM') is cash")
+check(not ch.is_cash_like(line("Dollar Tree Inc", "DLTR", "256746108", 3919, 577307.89))
+      and not ch.is_cash_like(line("Acme Holdings Corp", "ACME", "000000000", 1000, 1000)),
+      "a stock is not cash: not for 'Dollar' in its name, nor for a $1 price alone")
+
+# ---- a download no converter can read is kept, so the day can be converted later
+mock("<html><body>" + "x" * 5000 + "</body></html>")
+try:
+    fh.save_day(FUND["primecap"], fh.download(FUND["primecap"]))
+    check(False, "an unreadable download should be refused")
+except fh.FetchError:
+    kept = list((fh.DATA_DIR / "primecap" / "rejected").glob("*_unreadable.csv"))
+    check(len(kept) == 1, "an unreadable download of a converted fund is kept in rejected/")
+fh.WEIGHT_TOTAL_RANGE = (0, 1)
+shutil.rmtree(fh.DATA_DIR / "tremblant")
+try:
+    fh.save_day(FUND["tremblant"], text("usbank_toga.csv"))
+    check(False, "a file that fails a sanity check should be refused")
+except fh.FetchError:
+    kept = sorted(p.name for p in (fh.DATA_DIR / "tremblant" / "rejected").iterdir())
+    check(any(n.endswith("_as_served.csv") for n in kept) and any(n.endswith("_2026-11-30.csv") for n in kept),
+          "a file that fails a sanity check is kept both as converted and as served")
+print("\nAll new-fund tests passed.")

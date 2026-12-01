@@ -1,20 +1,31 @@
 # ETF Holdings Fetcher
 
-This tool grabs the daily holdings files of nine actively managed ETFs automatically, keeps a copy of every day, writes an Excel report of what changed since the day before, and keeps one `history.csv` per fund for an Excel workbook to load. It started with the Sequoia ETF (SEQ), which is still the main one.
+This tool grabs the daily holdings files of fourteen actively managed ETFs automatically, keeps a copy of every day, writes an Excel report of what changed since the day before, and keeps one `history.csv` per fund for an Excel workbook to load. It started with the Sequoia ETF (SEQ).
 
-| Fund | Ticker | History starts |
-|---|---|---|
-| Sequoia ETF | SEQ | Oct 16, 2026 (launch), some days missing |
-| Kovitz Core Equity ETF | EQTY | Nov 27, 2026 |
-| Diamond Hill Large Cap Concentrated ETF | DHLX | Nov 27, 2026 |
-| Akre Focus ETF | AKRE | Nov 27, 2026 |
-| Oakmark U.S. Large Cap ETF | OAKM | Nov 25, 2026 |
-| Davis Select U.S. Equity ETF | DUSA | Nov 27, 2026 |
-| Brown Advisory Flexible Equity ETF | BAFE | Oct 1, 2026, no gaps |
-| GQG US Equity ETF | GQGU | Oct 1, 2026, no gaps |
-| FPA Global Equity ETF | FPAG | Oct 1, 2026, no gaps |
+| Fund | Ticker | Where the file comes from | History starts |
+|---|---|---|---|
+| Sequoia ETF | SEQ | the fund's download button (filepoint) | Oct 16, 2026 (launch), some days missing |
+| PRIMECAP Odyssey Discovery ETF | POMG | a CSV on primecap.com | Nov 30, 2026 |
+| Baron Global Durable Advantage ETF | BCGD | a CSV whose name changes daily, named on the fund's page | Nov 30, 2026 |
+| Baron SMID Cap ETF | BCSM | the same | Nov 30, 2026 |
+| Wasatch Small/Mid Cap ETF | WSMD | a CSV with shares and weights, no dollars (see below) | Nov 27, 2026 |
+| T. Rowe Price Capital Appreciation Equity ETF | TCAF | the holdings inside the fund's page | Nov 30, 2026 |
+| Fundstrat Granny Shots US Small- & Mid-Cap ETF | GRNJ | a table on the fund's page | Nov 30, 2026 |
+| Fundstrat Granny Shots US Large Cap ETF | GRNY | a table on the fund's page | Nov 30, 2026 |
+| Akre Focus ETF | AKRE | a U.S. Bank CSV (filepoint) | Nov 27, 2026 |
+| AOT Growth and Innovation ETF | AOTG | a table on the fund's home page | Nov 30, 2026 |
+| Dan IVES Wedbush AI Revolution ETF | IVES | the JSON behind the fund's page | Nov 30, 2026 |
+| Running Oak Efficient Growth ETF | RUNN | the fund's download button (filepoint, Sequoia's layout) | Nov 30, 2026 |
+| Simplify Health Care ETF | PINK | Simplify's daily Excel file of all its ETFs | Nov 12, 2026, no gaps |
+| Tremblant Global ETF | TOGA | a U.S. Bank CSV (filepoint) | Nov 30, 2026 |
 
-The last three keep their past files online, so their history could be fetched back to Oct 1. The others publish only the current day.
+Simplify keeps about three weeks of past files online, so PINK's history was fetched back to Nov 12. The others publish only the current day, so a day the job misses is lost.
+
+Seven funds fetched from Nov 29 to Dec 1, 2026 (EQTY, DHLX, OAKM, DUSA, BAFE, GQGU, FPAG) were dropped from the list that day. Their saved days stay in `data/`, and their entries stay in `PAUSED_FUNDS` in `fetch_holdings.py`; they're not fetched and not in `history_all_funds.csv`.
+
+**Two things to know about the new sources.** WSMD's file has share counts and weights but no dollar amounts. Dollars are estimated as weight × the fund's total assets from its page (given to the nearest $0.1 million), so WSMD's prices and dollar figures are good to about 1%; its shares, weights and share changes are exact. And IVES's file identifies stocks by SEDOL even when they trade in the US, where every other fund uses the CUSIP. `data/id_map.csv` (learned from the files that give both) translates them, so IVES's stocks line up with the same stocks in the other funds; a stock it hasn't learned yet keeps its SEDOL until it has.
+
+Several of these funds publish their holdings inside a web page rather than as a file. A redesign of such a page stops that fund's fetch (the run fails and says so) until its reader is updated; it can't quietly save wrong numbers, because every download must pass the sanity checks below.
 
 ## What's in here
 
@@ -32,7 +43,7 @@ The last three keep their past files online, so their history could be fetched b
 | `data/sequoia/Sequoia_ETF_Holdings_2026-11-24.csv`, `…11-27.csv` | Days saved so far. |
 | `data/sequoia/baseline/…2026-10-16_launch.csv` | The launch-day holdings (Oct 16, 2026). |
 | `data/sequoia/reports/` | Reports: launch day → Nov 24, and Nov 24 → Nov 27. |
-| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_long_history.py`, `test_backup_timer.py`, `test_contract.py` (run each with `python tests/<name>`). `make_long_history.py` makes up years of data to try things on. `test_contract.py` is the promise to workbooks already handed out; see "Changing things later". |
+| `tests/` | `test_fetch.py`, `test_convert.py`, `test_compare.py`, `test_history.py`, `test_long_history.py`, `test_backup_timer.py`, `test_new_funds.py`, `test_contract.py` (run each with `python tests/<name>`). `make_long_history.py` makes up years of data to try things on. `test_contract.py` is the promise to workbooks already handed out; see "Changing things later". |
 
 ## How fetching works
 
@@ -47,7 +58,9 @@ Each run:
 
 If a site is down or sends something unexpected, it logs `FAILED`, saves nothing for that fund and exits with an error. If a site keeps answering but the date stops moving forward for 2 trading days in a row, it logs `STALE` and exits with an error. Weekends and market holidays don't count. One fund failing, or even crashing, doesn't stop the others from being saved.
 
-A download can also parse fine and still be wrong: half a file, or a layout that quietly changed. Saved as a day, that would show in the workbook as a fund selling half its stocks. So before a download becomes a saved day it must pass three checks: it isn't dated in the future, its weights add up to about 100%, and it has at least half as many rows as the last saved day. A file that fails is logged as `FAILED` and kept in `data/<fund>/rejected/`, so the day isn't lost. If it turns out to be right, move it up one folder and the next run picks it up.
+A download can also parse fine and still be wrong: half a file, or a layout that quietly changed. Saved as a day, that would show in the workbook as a fund selling half its stocks. So before a download becomes a saved day it must pass three checks: it isn't dated in the future, its weights add up to about 100%, and it has at least half as many rows as the last saved day. A file that fails is logged as `FAILED` and kept in `data/<fund>/rejected/`, so the day isn't lost. If it turns out to be right, move it up one folder and the next run picks it up. For a converted fund the download itself is kept there too (`…_as_served`), and so is a download its reader couldn't make sense of at all (`…_unreadable`, one a day at most): once the reader is fixed, that day can still be converted.
+
+A money-market fund counts as cash, not a stock, even under a short name like "STATE ST GOVT MM": its units are worth $1 (shares equal dollars) and its name says what it is.
 
 On GitHub, a problem doesn't stop the run: the other funds, the reports and the tables still go through. The runs at 8:17 AM and 6:17 PM Eastern, and any run started by hand, then fail on purpose if the problem is still there, and GitHub emails you. That's two emails a day for a broken feed, not twenty-four.
 
@@ -123,7 +136,7 @@ Seven more columns compare each day with the saved day before it: Prev Date, Pre
 - **Name and Symbol** use the newest spelling for each security on every day, so one stock doesn't show up under two names.
 - **Stock splits aren't trades.** In a 2-for-1 split the shares double and the price halves. `build_history.py` recognises that pair between two saved days in a row (the share count changes by a split's ratio to within 0.5%, and the price moves the opposite way by the same ratio to within 10%), and works out Beyond Flows, Trade $, Price Change and Contribution as if the earlier day were already in the new shares. Shares and Prev Shares stay as the fund reported them.
 - **A split is written down once, in a `Split Adj` column:** what to multiply a day's shares by to put them in today's shares (1 unless the stock has split since). The workbook's Compare sheet uses it, so any two days compare exactly, however far apart, and nothing has to guess at a split from two distant days. Guessing is what went wrong in an earlier version: GQG sold a third of its Eli Lilly over two months in which the price rose 21%, and that was read as a 2-for-3 reverse split.
-- **It stops growing after about a year.** Every copy of the workbook downloads these tables each time it opens, and nine funds add about 87,000 rows a year. So `history.csv` holds every day of the current month and the 12 months before it, and only the last day of each month before that, plus the very first saved day. A month-end row compares with the month-end before it. Trends still reach back to the first day; day-by-day detail covers the last year.
+- **It stops growing after about a year.** Every copy of the workbook downloads these tables each time it opens, and fourteen funds add about 150,000 rows a year. So `history.csv` holds every day of the current month and the 12 months before it, and only the last day of each month before that, plus the very first saved day. A month-end row compares with the month-end before it. Trends still reach back to the first day; day-by-day detail covers the last year.
   - Nothing is thrown away. The daily files stay, and once a fund has days that `history.csv` no longer holds, `history_all_days.csv` appears beside it with every day in one table.
   - The number is `DAILY_MONTHS` in `build_history.py`. Change it and the next run rebuilds every fund's table, and every copy of the workbook follows at its next refresh. No workbook has to be sent out.
   - `python tests/make_long_history.py 5` makes up five years of daily files in a folder of its own and builds the tables from them: about 110,000 rows loaded, where the full record is about 436,000. `tests/test_long_history.py` checks the result.
@@ -199,7 +212,7 @@ Add an entry to `FUNDS` at the top of `fetch_holdings.py`:
 - `account`: the fund to keep, when one download lists several.
 - `dated`: `True` when the address contains the date and the fund keeps past days online.
 
-A fund in a layout none of the readers knows needs a new reader: a function that takes the download as text and returns the as-of date and one row per holding. Add a real download to `tests/fixtures/other_funds/` and a few checks to `tests/test_convert.py`. Before trusting the dates of a new source, compare a few of its prices with a file whose date is certain: two of the six layouts here turned out to be dated a trading day late.
+A fund in a layout none of the readers knows needs a new reader: a function that takes the download as text and returns the as-of date and one row per holding. Add a real download to `tests/fixtures/new_funds/` and a few checks to `tests/test_new_funds.py`. A fund whose holdings are in a web page also needs a step in `FETCHERS`, which keeps just the part with the holdings (that part is what `raw/` keeps). Before trusting the dates of a new source, compare a few of its prices with a file whose date is certain: most of the layouts here turned out to be dated a trading day late (the day the file is for trading on).
 
 Nothing else changes. The fund gets its own folder under `data/`, is added to `data/funds.csv`, and appears in the workbook's Fund box the next time the workbook is refreshed. Until the workbook is rebuilt it's listed by its ticker, and its links on Holdings go to the `data` folder instead of to its own files; everything else works.
 

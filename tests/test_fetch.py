@@ -1,4 +1,4 @@
-"""fetch_holdings.py against the real Nov 24 response, with the network mocked out.
+﻿"""fetch_holdings.py against the real Nov 24 response, with the network mocked out.
 
 Run from the project root:  python tests/test_fetch.py
 """
@@ -131,12 +131,13 @@ def fake_urlopen(req, timeout=None):
 
 
 urllib.request.urlopen = fake_urlopen
-by_slug = {f["slug"]: f for f in fresh.FUNDS}
+by_slug = {f["slug"]: f for f in fresh.FUNDS + fresh.PAUSED_FUNDS}
 check(fresh.download(by_slug["diamond-hill"]) == csv_1124 and seen[-1][0] == "GET" and seen[-1][2] is None,
       "a plain-file fund is fetched with GET")
 fresh.download(by_slug["kovitz"])
 check(seen[-1][0] == "POST" and seen[-1][2] == b"fundID=1323" and
       seen[-1][1] == "https://filepoint.live/kovitz/get_holdings_file.php", "a download-button fund is fetched with POST")
-check(len({f["slug"] for f in fresh.FUNDS}) == len(fresh.FUNDS) == len({f["file_prefix"] for f in fresh.FUNDS}),
+every = fresh.FUNDS + fresh.PAUSED_FUNDS
+check(len({f["slug"] for f in every}) == len(every) == len({f["file_prefix"] for f in every}),
       "every fund has its own folder and file name")
 print("\nAll fetch tests passed.")

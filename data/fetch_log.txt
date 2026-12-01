@@ -296,3 +296,17 @@
 2026-12-01 16:03:30  [tremblant] nothing new: still as of 2026-11-30
 2026-12-01 16:04:30  [wasatch] note: the fund's page didn't show total assets (196 characters, title 'none'); estimated from the cash line instead
 2026-12-01 16:04:30  [wasatch] FAILED: the fund's page no longer shows its total assets, and the file has no US-dollar line
+2026-12-01 17:35:19  [sequoia] nothing new: still as of 2026-11-30
+2026-12-01 17:35:19  [primecap] nothing new: still as of 2026-11-30
+2026-12-01 17:35:21  [baron-global] nothing new: still as of 2026-11-30
+2026-12-01 17:35:22  [baron-smid] nothing new: still as of 2026-11-30
+2026-12-01 17:35:23  [wasatch] nothing new: still as of 2026-11-30
+2026-12-01 17:35:23  [troweprice] nothing new: still as of 2026-11-30
+2026-12-01 17:35:24  [granny-smid] nothing new: still as of 2026-11-30
+2026-12-01 17:35:25  [granny-large] nothing new: still as of 2026-11-30
+2026-12-01 17:35:26  [akre] nothing new: still as of 2026-11-30
+2026-12-01 17:35:26  [aot] nothing new: still as of 2026-11-30
+2026-12-01 17:35:26  [wedbush] nothing new: still as of 2026-11-30
+2026-12-01 17:35:26  [running-oak] nothing new: still as of 2026-11-30
+2026-12-01 17:35:27  [simplify] nothing new: still as of 2026-11-30
+2026-12-01 17:35:27  [tremblant] nothing new: still as of 2026-11-30

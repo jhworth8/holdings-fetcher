@@ -129,7 +129,7 @@ python compare_holdings.py data/sequoia/baseline/Sequoia_ETF_Holdings_2026-10-16
 
 `build_history.py` rebuilds `data/<fund>/history.csv` from the saved days (launch day included) on every run. It has one row per holding per day, with these columns: Date, Fund, Name, Symbol, Identifier, Group (Stock or Cash & other), Shares, Price (USD), Local Price, Market Value, Weight, Source.
 
-Seven more columns compare each day with the saved day before it: Prev Date, Prev Shares, Fund Flow, Beyond Flows, Trade $, Price Change and Contribution. They're blank on the first saved day. A stock that was sold out gets one extra row, with Shares 0, on the day it's gone.
+Seven more columns compare each day with the saved day before it: Prev Date, Prev Shares, Fund Flow, Beyond Flows, Trade $, Price Change and Contribution. They're blank on the first saved day. A stock that was sold out gets one extra row, with Shares 0, on the day it's gone. A stock whose share count didn't change at all has Beyond Flows and Trade $ of 0, even on a day of fund flows: nobody traded it.
 
 - **Price (USD)** is Market Value ÷ Shares. Use it for returns. For foreign stocks, the file's own price (**Local Price**) is in the local currency: Universal Music is in euros, while its market value is in dollars. The launch-day file has no price column at all.
 - **Weight** is a fraction (0.0205 = 2.05%), so Excel's % format shows it correctly.

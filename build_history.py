@@ -53,10 +53,12 @@ saved day). They're what the workbook's Activity sheet and money-flow charts rea
                   much. Same value on every row of a day
     Beyond Flows  the stock's own share change with Fund Flow taken out:
                   (Shares / Prev Shares) / (1 + Fund Flow) - 1. Blank for new and
-                  sold-out positions and for cash
+                  sold-out positions and for cash. 0 when the shares didn't change
+                  at all: a stock nobody traded isn't bought or sold, even on a
+                  day of fund flows (since Dec 1, 2026)
     Trade $       estimated dollars bought (+) or sold (-) beyond fund flows:
                   (Shares - Prev Shares x (1 + Fund Flow)) x Price (USD). A sold-out
-                  position uses the previous day's price
+                  position uses the previous day's price. 0 when the shares didn't change
     Price Change  change in Price (USD) since Prev Date
     Contribution  the previous day's Weight x Price Change: how much of the whole fund's
                   price move came from this stock. Add a day's rows up and you get the
@@ -363,9 +365,13 @@ def add_changes(day, prev, prev_date, as_of, source, splits=None):
         po, pn = (old or {}).get("Price (USD)") or 0, r["Price (USD)"] or 0
         split = splits.get(key, 1.0)
         d, po = d * split, po / split         # the earlier day, in today's shares
+        # A stock whose share count didn't change wasn't traded, whatever the fund flow did:
+        # its "beyond flows" is 0, not the flow turned around. (On a day with a 2.3% outflow,
+        # Simplify left three tiny positions untouched; they aren't purchases.)
+        untraded = d > 0 and e == d
         if d > 0 and e > 0:
-            r["Beyond Flows"] = (e / d) / (1 + flow) - 1
-        r["Trade $"] = (e - d * (1 + flow)) * (pn if pn > 0 else po)
+            r["Beyond Flows"] = 0.0 if untraded else (e / d) / (1 + flow) - 1
+        r["Trade $"] = 0.0 if untraded else (e - d * (1 + flow)) * (pn if pn > 0 else po)
         if po > 0 and pn > 0:
             r["Price Change"] = pn / po - 1
             r["Contribution"] = ((old.get("Weight") or 0) * r["Price Change"])

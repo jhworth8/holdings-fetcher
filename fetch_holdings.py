@@ -830,13 +830,26 @@ def fetch_wasatch(fund, url, day):
     """Wasatch's file has shares and weights but no dollars, so the fund's page is read too,
     for its total assets (to the nearest $0.1 million) and their date."""
     holdings = request(fund, url)
-    page = request(fund, fund["page"])
+    try:
+        page = request(fund, fund["page"])
+    except FetchError as e:
+        page = f"(not fetched: {e})"
     text = " ".join(re.sub(r"<[^>]+>", " ", page).split())
     m = re.search(r"As of (\d{1,2}/\d{1,2}/\d{2,4}) Total Assets \$([\d.,]+)\s*([MB])", text)
-    if not m:
-        raise FetchError("the fund's page no longer shows its total assets")
-    total = to_number(m.group(2)) * (1e6 if m.group(3) == "M" else 1e9)
-    return f"Total Assets,{total:.0f},as of {m.group(1)} on the fund's page\r\n" + holdings
+    if m:
+        total = to_number(m.group(2)) * (1e6 if m.group(3) == "M" else 1e9)
+        return f"Total Assets,{total:.0f},as of {m.group(1)} on the fund's page\r\n" + holdings
+    # The page doesn't always show it (on Dec 1, 2026 GitHub's computers got a page without
+    # it). Then the file's own US-dollar line gives a rougher figure: its dollars over its
+    # weight (2 decimals, so within about 2%).
+    title = re.search(r"<title>([^<]*)</title>", page, re.I)
+    log(f"[{fund['slug']}] note: the fund's page didn't show total assets ({len(page)} characters, "
+        f"title {title.group(1).strip()[:60] if title else 'none'!r}); estimated from the cash line instead")
+    for r in csv.DictReader(holdings.lstrip(BOM).splitlines()):
+        weight, dollars = to_number(r.get("Percent of Net Assets")), to_number(r.get("Quantity"))
+        if not (r.get("Ticker") or "").strip() and "dollar" in (r.get("Company") or "").lower() and weight and dollars:
+            return f"Total Assets,{dollars / (weight / 100):.0f},estimated from the cash line\r\n" + holdings
+    raise FetchError("the fund's page no longer shows its total assets, and the file has no US-dollar line")
 
 
 def convert_wasatch(text, fund):
@@ -1158,6 +1171,17 @@ def save_day(fund, response_text):
                           response_text)
         raise
     checked(fund, as_of, csv_text, response_text)
+    raw = raw_path(fund, as_of)
+    if fund.get("format") == "wasatch" and raw.exists():
+        # The same day again: only the total-assets line can differ (the page's figure or
+        # the rougher one from the cash line). Keep the saved day unless the holdings
+        # changed, or the page's figure can now replace an estimate from the cash line.
+        old = raw.read_bytes().decode("utf-8")
+        same_holdings = old.split("\n", 1)[-1] == response_text.split("\n", 1)[-1]
+        upgrade = "cash line" in old.split("\n", 1)[0] and "cash line" not in response_text.split("\n", 1)[0]
+        if same_holdings and not upgrade:
+            log(f"[{name}] nothing new: still as of {as_of}")
+            return as_of
     for line in data_rows(csv_text):                # US tickers and their CUSIPs, for id_map()
         parts = [x.strip() for x in line.split(",")]
         if len(parts) >= 8 and parts[-6] != "CASH":

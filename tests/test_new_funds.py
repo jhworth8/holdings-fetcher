@@ -109,6 +109,19 @@ k = all_["49714P108"]
 check(as_of == date(2026, 11, 27) and k["shares"] == 682 and k["weight"] == 2.14 and k["value"] == 284620,
       "WSMD: Kinsale's shares and weight exact; dollars = 2.14% x $13.3M")
 check(len(stocks) == 89 and len(cash) == 2, "WSMD: 89 stocks; 'Us Dollar' and 'Net Other Assets' are cash")
+mock(text("wasatch_wsmd.csv"), "<html><title>Wasatch</title><body>no figures here</body></html>")
+rough = fh.download(FUND["wasatch"])
+check(rough.startswith("Total Assets,13160800,estimated from the cash line"),
+      "WSMD: a page without total assets falls back to the cash line ($32,902 at 0.25%)")
+saved = fh.DATA_DIR / "wasatch" / "Wasatch_Small_Mid_Cap_ETF_Holdings_2026-11-27.csv"
+before = saved.read_bytes()
+fh.save_day(FUND["wasatch"], rough)
+check(saved.read_bytes() == before, "WSMD: that rougher figure doesn't replace a day saved with the page's figure")
+shutil.rmtree(fh.DATA_DIR / "wasatch")
+fh.save_day(FUND["wasatch"], rough)
+fh.save_day(FUND["wasatch"], served)
+check(ch.read_holdings(saved)[1]["49714P108"]["value"] == 284620,
+      "WSMD: the page's figure, when it comes, replaces the cash-line estimate of the same day")
 
 # ---- T. Rowe Price (TCAF): JSON inside the page
 mock(page("troweprice_tcaf_page.html.gz"))
@@ -191,4 +204,24 @@ except fh.FetchError:
     kept = sorted(p.name for p in (fh.DATA_DIR / "tremblant" / "rejected").iterdir())
     check(any(n.endswith("_as_served.csv") for n in kept) and any(n.endswith("_2026-11-30.csv") for n in kept),
           "a file that fails a sanity check is kept both as converted and as served")
+
+# ---- a stock nobody traded on a day of outflows is "no change", not a purchase
+import build_history as bh  # noqa: E402
+import csv  # noqa: E402
+fund = FUND["running-oak"]
+day1 = fh.DATA_DIR / "running-oak" / f"{fund['file_prefix']}_2026-11-30.csv"
+lines = day1.read_bytes().decode("utf-8").split("\r\n")
+out = [lines[0], lines[1].replace("11/30/2026", "12/1/2026"), lines[2]]
+for ln in lines[3:]:
+    p = [x.strip() for x in ln.split(",")]
+    if len(p) >= 8 and p[2] not in ("ITT US", "USD", "RECPAY") and "MM" not in p[0]:
+        p[5] = str(round(float(p[5]) * 0.977))           # everything else shrinks with a 2.3% outflow
+    out.append(", ".join(p) if ln else ln)
+(fh.DATA_DIR / "running-oak" / f"{fund['file_prefix']}_2026-12-01.csv").write_bytes("\r\n".join(out).encode())
+bh.write_history(fund)
+rows = list(csv.DictReader((fh.DATA_DIR / "running-oak" / "history.csv").read_text(encoding="utf-8").splitlines()))
+itt = next(r for r in rows if r["Date"] == "2026-12-01" and r["Symbol"] == "ITT")
+acn = next(r for r in rows if r["Date"] == "2026-12-01" and r["Symbol"] == "ACN")
+check(abs(float(acn["Fund Flow"]) + 0.023) < 0.001 and float(itt["Beyond Flows"]) == 0 and float(itt["Trade $"]) == 0,
+      "history.csv: on a day of 2.3% outflows, a stock whose shares didn't change has 0 beyond flows and $0 traded")
 print("\nAll new-fund tests passed.")

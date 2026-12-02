@@ -2,14 +2,14 @@ Holdings as of,"December 2, 2026"
 Ticker,CUSIP,Name,Sector,Weight,Shares,Market Value,Last Price,Market Price Ch%
 ALB,012653101,Albemarle Corporation,Materials,1.44%,"66,631","$5,540,368",$83.13,-0.02%
 ALNT,019330109,Allient Inc. Common Stock,Industrials,1.56%,"71,882","$5,992,084",$83.36,3.97%
-AMKR,031652100,Amkor Technology Inc,Information Technology,1.55%,"161,904","$5,982,353",$35.49,-3.95%
-BE,093712107,Bloom Energy Corporation,Industrials,1.94%,"32,884","$7,471,902",$212.43,-6.51%
+AMKR,031652100,Amkor Technology Inc,Information Technology,1.55%,"161,904","$5,982,353",$35.60,-3.65%
+BE,093712107,Bloom Energy Corporation,Industrials,1.94%,"32,884","$7,471,902",$212.90,-6.30%
 BR,11133T103,Broadridge Financial Solutions Inc,Information Technology,1.42%,"30,374","$5,487,367",$180.66,-2.19%
 BSY,08265T208,"Bentley Systems, Incorporated Class B Common Stock",Information Technology,1.43%,"130,483","$5,516,821",$42.28,0.98%
 BWXT,05605H100,"BWX Technologies, Inc.",Industrials,1.51%,"47,200","$5,809,848",$123.09,2.68%
 CCJ,13321L108,Cameco Corporation,Energy,1.55%,"89,961","$5,985,105",$66.33,-0.30%
 CFR,229899109,Cullen/Frost Bankers Inc.,Financials,1.39%,"37,754","$5,359,180",$141.95,-1.07%
-CRDO,G25457105,Credo Technology Group Holding Ltd Ordinary Shares,Information Technology,1.43%,"46,934","$5,492,217",$103.95,-11.17%
+CRDO,G25457105,Credo Technology Group Holding Ltd Ordinary Shares,Information Technology,1.43%,"46,934","$5,492,217",$104.19,-10.96%
 CRL,159864107,"Charles River Laboratories International, Inc.",Health Care,1.51%,"16,862","$5,814,018",$342.56,-0.65%
 CROX,227046109,"Crocs, Inc.",Consumer Discretionary,1.48%,"35,129","$5,691,952",$162.00,0.66%
 CRS,144285103,Carpenter Technology Corp,Materials,1.55%,"20,630","$5,964,133",$289.10,5.41%
@@ -29,9 +29,9 @@ FSLR,336433107,"First Solar, Inc.",Information Technology,1.47%,"36,364","$5,660
 GLXY,36317J209,Galaxy Digital Inc. Class A Common Stock,Information Technology,1.48%,"448,476","$5,686,676",$12.20,-3.79%
 HALO,40637H109,"Halozyme Therapeutics, Inc.",Health Care,1.44%,"59,400","$5,555,088",$93.52,-1.34%
 HII,446413106,"Huntington Ingalls Industries, Inc.",Industrials,1.51%,"19,287","$5,836,053",$302.59,-0.59%
-IONQ,46222L108,"IonQ, Inc.",Information Technology,1.76%,"243,306","$6,785,804",$26.81,-3.87%
+IONQ,46222L108,"IonQ, Inc.",Information Technology,1.76%,"243,306","$6,785,804",$26.84,-3.76%
 KTOS,50077B207,"Kratos Defense & Security Solutions, Inc.",Industrials,1.50%,"186,356","$5,793,808",$30.72,-1.19%
-LITE,55024U109,Lumentum Holdings Inc. Common Stock,Information Technology,1.56%,"10,335","$5,997,917",$538.01,-7.30%
+LITE,55024U109,Lumentum Holdings Inc. Common Stock,Information Technology,1.56%,"10,335","$5,997,917",$540.15,-6.93%
 LSCC,518415104,Lattice Semiconductor Corp,Information Technology,1.58%,"49,826","$6,069,305",$118.50,-2.72%
 MANH,562750109,Manhattan Associates Inc,Information Technology,1.48%,"22,562","$5,720,369",$254.01,0.19%
 MDB,60937P106,"MongoDB, Inc. Class A",Information Technology,1.62%,"18,618","$6,255,648",$297.19,-11.55%
@@ -40,7 +40,7 @@ MLI,624756102,"Mueller Industries, Inc.",Industrials,1.42%,"102,996","$5,481,447
 MOD,607828100,Modine Manufacturing Co,Consumer Discretionary,1.55%,"41,063","$5,968,096",$140.99,-2.99%
 MORN,617700109,"Morningstar, Inc.",Financials,1.43%,"23,725","$5,510,131",$232.25,0.04%
 MP,553368101,MP Materials Corp.,Materials,1.53%,"150,730","$5,913,138",$38.74,-1.25%
-NBIS,N97284108,Nebius Group N.V. Class A Ordinary Shares,Communication Services,1.53%,"57,012","$5,908,724",$97.91,-5.53%
+NBIS,N97284108,Nebius Group N.V. Class A Ordinary Shares,Communication Services,1.53%,"57,012","$5,908,724",$98.30,-5.15%
 NTRA,632307104,"Natera, Inc. Common Stock",Health Care,1.58%,"19,060","$6,099,200",$321.26,0.39%
 NVT,G6700G107,nVent Electric plc Ordinary Shares,Industrials,1.57%,"51,121","$6,063,462",$115.85,-2.33%
 NXT,65290E101,Nextracker Inc. Class A Common Stock,Industrials,1.49%,"72,753","$5,727,116",$77.99,-0.93%
@@ -50,15 +50,15 @@ PGEN,74017N105,"Precigen, Inc. Common Stock",Health Care,1.72%,"1,328,182","$6,6
 RDDT,75734B100,"Reddit, Inc.",Communication Services,1.58%,"61,474","$6,073,631",$96.50,-2.33%
 RGLD,780287108,Royal Gold Inc,Materials,1.57%,"23,869","$6,031,458",$253.76,0.42%
 RIOT,767292105,"Riot Platforms, Inc. Common Stock",Information Technology,1.61%,"311,633","$6,198,380",$19.31,-2.91%
-RKLB,773121108,"Rocket Lab USA, Inc. Common Stock",Industrials,1.64%,"108,375","$6,306,341",$55.79,-4.13%
+RKLB,773121108,"Rocket Lab USA, Inc. Common Stock",Industrials,1.64%,"108,375","$6,306,341",$55.98,-3.80%
 RMBS,750917106,Rambus Inc,Information Technology,1.49%,"72,521","$5,739,312",$77.00,-2.70%
 SANM,801056102,Sanmina Corp,Information Technology,1.54%,"35,718","$5,920,973",$161.00,-2.88%
 SGI,88023U101,Somnigroup International Inc.,Consumer Discretionary,1.51%,"92,957","$5,820,038",$62.61,-1.06%
 SN,G8068L108,"SharkNinja, Inc.",Consumer Discretionary,1.59%,"25,490","$6,128,306",$241.89,0.61%
-SOFI,83406F102,"SoFi Technologies, Inc. Common Stock",Financials,1.47%,"408,379","$5,656,049",$13.75,-0.72%
+SOFI,83406F102,"SoFi Technologies, Inc. Common Stock",Financials,1.47%,"408,379","$5,656,049",$13.74,-0.79%
 STRL,859241101,"Sterling Infrastructure, Inc. Common Stock",Industrials,1.64%,"20,236","$6,321,929",$302.00,-3.33%
 TLN,87422Q109,Talen Energy Corporation Common Stock,Utilities,1.54%,"15,541","$5,926,716",$374.36,-1.84%
-TTMI,87305R109,TTM Technologies Inc,Information Technology,1.54%,"81,265","$5,938,034",$69.59,-4.76%
+TTMI,87305R109,TTM Technologies Inc,Information Technology,1.54%,"81,265","$5,938,034",$70.41,-3.64%
 VICR,925815102,Vicor Corp,Information Technology,1.49%,"39,057","$5,723,803",$140.10,-4.40%
 VMI,920253101,"Valmont Industries, Inc.",Industrials,1.52%,"13,501","$5,874,690",$435.13,2.57%
 WAL,957638109,Western Alliance Bancorporation,Financials,1.43%,"79,337","$5,502,021",$69.35,-1.25%

@@ -449,3 +449,20 @@
 2026-12-02 10:17:35  [running-oak] nothing new: still as of 2026-12-01
 2026-12-02 10:17:35  [simplify] nothing new: still as of 2026-12-01
 2026-12-02 10:17:35  [tremblant] nothing new: still as of 2026-12-01
+2026-12-02 11:48:07  [sequoia] nothing new: still as of 2026-12-01
+2026-12-02 11:48:08  [primecap] nothing new: still as of 2026-12-01
+2026-12-02 11:48:09  [baron-global] NEW: saved Baron_Global_Durable_Advantage_ETF_Holdings_2026-12-01.csv (42 rows)
+2026-12-02 11:48:09  [baron-smid] NEW: saved Baron_SMID_Cap_ETF_Holdings_2026-12-01.csv (52 rows)
+2026-12-02 11:48:10  [wasatch] nothing new: still as of 2026-11-30
+2026-12-02 11:48:10  [troweprice] NEW: saved T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_2026-12-01.csv (99 rows)
+2026-12-02 11:48:11  [granny-smid] nothing new: still as of 2026-12-01
+2026-12-02 11:48:12  [granny-large] nothing new: still as of 2026-12-01
+2026-12-02 11:48:12  [akre] nothing new: still as of 2026-12-01
+2026-12-02 11:48:12  [aot] nothing new: still as of 2026-12-01
+2026-12-02 11:48:13  [wedbush] nothing new: still as of 2026-12-01
+2026-12-02 11:48:13  [running-oak] nothing new: still as of 2026-12-01
+2026-12-02 11:48:13  [simplify] nothing new: still as of 2026-12-01
+2026-12-02 11:48:13  [tremblant] nothing new: still as of 2026-12-01
+2026-12-02 11:48:13  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-11-30_to_2026-12-01.xlsx
+2026-12-02 11:48:13  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-11-30_to_2026-12-01.xlsx
+2026-12-02 11:48:13  [troweprice] report saved: T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_changes_2026-11-30_to_2026-12-01.xlsx

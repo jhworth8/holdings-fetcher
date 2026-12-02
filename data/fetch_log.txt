@@ -369,3 +369,18 @@
 2026-12-01 23:39:53  [running-oak] nothing new: still as of 2026-11-30
 2026-12-01 23:39:54  [simplify] nothing new: still as of 2026-11-30
 2026-12-01 23:39:54  [tremblant] nothing new: still as of 2026-11-30
+2026-12-02 01:10:28  [sequoia] nothing new: still as of 2026-11-30
+2026-12-02 01:10:29  [primecap] nothing new: still as of 2026-11-30
+2026-12-02 01:10:43  [baron-global] nothing new: still as of 2026-11-30
+2026-12-02 01:10:54  [baron-smid] nothing new: still as of 2026-11-30
+2026-12-02 01:10:55  [wasatch] nothing new: still as of 2026-11-30
+2026-12-02 01:10:55  [troweprice] nothing new: still as of 2026-11-30
+2026-12-02 01:10:56  [granny-smid] nothing new: still as of 2026-11-30
+2026-12-02 01:10:57  [granny-large] nothing new: still as of 2026-11-30
+2026-12-02 01:10:58  [akre] nothing new: still as of 2026-11-30
+2026-12-02 01:10:58  [aot] nothing new: still as of 2026-11-30
+2026-12-02 01:10:58  [wedbush] nothing new: still as of 2026-11-30
+2026-12-02 01:10:59  [running-oak] nothing new: still as of 2026-11-30
+2026-12-02 01:10:59  [simplify] nothing new: still as of 2026-11-30
+2026-12-02 01:10:59  [tremblant] NEW: saved Tremblant_Global_ETF_Holdings_2026-12-01.csv (32 rows)
+2026-12-02 01:11:00  [tremblant] report saved: Tremblant_Global_ETF_Holdings_changes_2026-11-30_to_2026-12-01.xlsx

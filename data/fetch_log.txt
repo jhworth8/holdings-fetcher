@@ -653,3 +653,19 @@
 2026-12-03 02:01:34  [granny-smid] report saved: Granny_Shots_US_Small_Mid_Cap_ETF_Holdings_changes_2026-12-01_to_2026-12-02.xlsx
 2026-12-03 02:01:34  [granny-large] report saved: Granny_Shots_US_Large_Cap_ETF_Holdings_changes_2026-12-01_to_2026-12-02.xlsx
 2026-12-03 02:01:34  [tremblant] report saved: Tremblant_Global_ETF_Holdings_changes_2026-12-01_to_2026-12-02.xlsx
+2026-12-03 03:32:26  [sequoia] nothing new: still as of 2026-12-01
+2026-12-03 03:32:26  [primecap] nothing new: still as of 2026-12-02
+2026-12-03 03:32:27  [baron-global] nothing new: still as of 2026-12-01
+2026-12-03 03:32:29  [baron-smid] nothing new: still as of 2026-12-01
+2026-12-03 03:32:29  [wasatch] nothing new: still as of 2026-12-01
+2026-12-03 03:32:30  [troweprice] nothing new: still as of 2026-12-01
+2026-12-03 03:32:31  [granny-smid] nothing new: still as of 2026-12-02
+2026-12-03 03:32:32  [granny-large] nothing new: still as of 2026-12-02
+2026-12-03 03:32:32  [akre] NEW: saved Akre_Focus_ETF_Holdings_2026-12-02.csv (21 rows)
+2026-12-03 03:32:33  [aot] NEW: saved AOT_Growth_and_Innovation_ETF_Holdings_2026-12-02.csv (47 rows)
+2026-12-03 03:32:33  [wedbush] nothing new: still as of 2026-12-01
+2026-12-03 03:32:33  [running-oak] nothing new: still as of 2026-12-01
+2026-12-03 03:32:33  [simplify] nothing new: still as of 2026-12-01
+2026-12-03 03:32:34  [tremblant] nothing new: still as of 2026-12-02
+2026-12-03 03:32:34  [akre] report saved: Akre_Focus_ETF_Holdings_changes_2026-12-01_to_2026-12-02.xlsx
+2026-12-03 03:32:34  [aot] report saved: AOT_Growth_and_Innovation_ETF_Holdings_changes_2026-12-01_to_2026-12-02.xlsx

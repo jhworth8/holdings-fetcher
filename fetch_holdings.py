@@ -5,7 +5,8 @@ Daily ETF holdings fetcher.
 Downloads each fund's current holdings CSV and archives it under its "as of" date,
 so a new file is saved only when the fund has actually published a new day.
 Run it as often as you like (e.g. 5 AM, 7 AM, 9 AM): repeat runs do nothing until
-the fund posts a new date.
+the fund posts a new date. A fund that already has the newest day it can have (the
+trading day before today) isn't asked again that day (see already_in).
 
 Output (per fund):
     data/<fund>/<Fund>_Holdings_YYYY-MM-DD.csv   one file per as-of date (kept forever)
@@ -27,7 +28,8 @@ comparison, history.csv and the Excel workbook never need to know where a file c
     python fetch_holdings.py                      the daily run
     python fetch_holdings.py --since 2026-10-01   also fetch older days, for the funds
                                                   whose past files are still online
-    python fetch_holdings.py --only akre,oakmark  just these funds
+    python fetch_holdings.py --all                ask every fund, even those already in
+    python fetch_holdings.py --only akre,oakmark  just these funds (asked even if already in)
     python fetch_holdings.py --reconvert          rebuild the daily files from data/<fund>/raw
                                                   (after fixing a converter)
 
@@ -43,6 +45,7 @@ import html
 import http.client
 import io
 import json
+import os
 import xml.etree.ElementTree as ET
 import zipfile
 from html.parser import HTMLParser
@@ -340,6 +343,17 @@ def today_eastern():
         return datetime.now(ZoneInfo("America/New_York")).date()
     except Exception:  # Python 3.8, or a Windows install without time zone data
         return (datetime.now(timezone.utc) - timedelta(hours=5)).date()
+
+
+def eastern(stamp):
+    """An ISO time with its offset ("2026-12-03T11:43:46+00:00") as New York time."""
+    moment = datetime.fromisoformat(stamp)
+    try:
+        from zoneinfo import ZoneInfo
+        moment, zone = moment.astimezone(ZoneInfo("America/New_York")), "ET"
+    except Exception:
+        moment, zone = moment.astimezone(timezone(timedelta(hours=-5))), "EST"
+    return f"{moment:%Y-%m-%d %H:%M} {zone}"
 
 
 def trading_days_missing(as_of, today):
@@ -777,6 +791,11 @@ def fetch_baron(fund, url, day):
     link = re.search(r'/api/product/media/csv/[^"?]+\?product_type=etf-downloads&(?:amp;)?id=([0-9a-f-]+)', page)
     if not (name and link):
         raise FetchError(f"the fund's page no longer names its holdings file; first 200 chars: {page[:200]!r}")
+    # The page says when it was last edited: logged, to learn when Baron posts each day.
+    # (Other edits, like the evening price, move it too.)
+    edited = re.search(r'"changed":"(\d{4}-\d{2}-\d{2}T[\d:]+[+-]\d\d:\d\d)"', page)
+    if edited:
+        log(f"[{fund['slug']}] the fund's page names {name.group(1)}; page last edited {eastern(edited.group(1))}")
     try:
         return request(fund, f"https://www.baroncapitalgroup.com/api/product/media/csv/{name.group(1)}"
                              f"?product_type=etf-downloads&id={link.group(1)}")
@@ -1310,9 +1329,38 @@ def reconvert(funds):
     return 0
 
 
+def already_in(fund, today):
+    """True when the fund's newest possible day is saved, so its site needn't be asked again
+    today. A day's holdings are posted that evening or the next morning, so the newest
+    possible day is the trading day before today (or today itself, for a fund that dates
+    its file for the next trading day and posts it in the evening). Not yet in when:
+      - a fund with one file per day online (dated) is missing a trading day in the
+        lookback window: a day that failed is tried again, as before;
+      - Wasatch's newest day has dollars estimated from its cash line: a later run may get
+        the page's figure (see save_day)."""
+    have = set(saved_dates(fund))
+    want = previous_trading_day(today)
+    if not have or max(have) < want:
+        return False
+    if fund.get("dated"):
+        day = max(min(have), today - timedelta(days=LOOKBACK_DAYS))
+        while day <= want:
+            if is_trading_day(day) and day not in have:
+                return False
+            day += timedelta(days=1)
+    raw = raw_path(fund, max(have))
+    if fund.get("format") == "wasatch" and raw.exists() and "cash line" in raw.read_text("utf-8").split("\n", 1)[0]:
+        return False
+    return True
+
+
 def main(argv=None):
+    """Fetch every fund that isn't already in (see already_in). `--all` asks every fund's
+    site anyway; `--only a,b` and `--since` always ask the funds they name. On GitHub, the
+    funds still waiting go to the step's output as `waiting`: while there are any, the
+    workflow checks again in 30 minutes instead of 90."""
     args = list(sys.argv[1:] if argv is None else argv)
-    funds, since = FUNDS, None
+    funds, since, today = FUNDS, None, today_eastern()
     if "--only" in args:
         wanted = args[args.index("--only") + 1].split(",")
         funds = [f for f in FUNDS if f["slug"] in wanted]
@@ -1320,6 +1368,24 @@ def main(argv=None):
         since = date.fromisoformat(args[args.index("--since") + 1])
     if "--reconvert" in args:
         return reconvert(funds)
+    if not ({"--all", "--only", "--since"} & set(args)):
+        done = [f for f in funds if already_in(f, today)]
+        if done:
+            log(f"in through {previous_trading_day(today)}, not asked again today: "
+                f"{', '.join(f['ticker'] for f in done)}")
+        funds = [f for f in funds if f not in done]
+    code = fetch_all(funds, since)
+    waiting = [f["ticker"] for f in funds if not already_in(f, today)]
+    if funds:
+        log(f"still waiting for {previous_trading_day(today)}: {', '.join(waiting)}" if waiting
+            else f"every fund is in through {previous_trading_day(today)}")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write(f"waiting={','.join(waiting)}\n")
+    return code
+
+
+def fetch_all(funds, since):
     global _failed
     # A site that fails once usually answers a minute later (Akre's file gave 404s for a
     # few minutes on Nov 30; some pages come back without their figures now and then). So

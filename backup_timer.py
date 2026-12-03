@@ -9,6 +9,11 @@ Every fetch run ends by setting two timers (the "Backup timer" workflow, once pe
     backup-timer-90-min    rings 90 minutes later: starts a fetch if none has started in the last 80
     backup-timer-6-hours   rings 6 hours later:    starts a fetch if none has started in the last 2 hours
 
+and while some fund hasn't posted its newest day yet (fetch_holdings.py reports which), a
+third one, so those funds are looked at every half hour until they're in:
+
+    backup-timer-30-min    rings 30 minutes later: starts a fetch if none has started in the last 25
+
 GitHub does the waiting (each name is an environment with a "wait timer"), so no machine
 runs while a timer waits. When one rings, this script looks at when a fetch last started.
 
@@ -19,8 +24,8 @@ runs while a timer waits. When one rings, this script looks at when a fetch last
   - If a 90-minute timer is itself ever lost, the 6-hour timers set by the runs before it
     are still waiting behind it.
 
-It can't run away: a timer starts a fetch only after a long gap with none, so the most
-this can add is one fetch every 80 minutes.
+It can't run away: a timer starts a fetch only after a gap with none, so the most this
+can add is one fetch every 80 minutes, or every 25 while a fund is still waiting.
 
 A fetch started here keeps quiet about problems, like the hourly scheduled runs do, except
 the first one after each alarm time (13:17 and 23:17 UTC), which reports them. GitHub
@@ -50,6 +55,11 @@ TIMERS = {
     "backup-timer-90-min": (90, 80),
     "backup-timer-6-hours": (360, 120),
 }
+# Set only by a fetch that found some fund still waiting for its newest day.
+WHILE_WAITING = {
+    "backup-timer-30-min": (30, 25),
+}
+ALL_TIMERS = {**TIMERS, **WHILE_WAITING}
 
 # How a run ended when it fetched nothing, or may not have. Such a run doesn't count as a fetch.
 NOT_A_FETCH = {"cancelled", "skipped", "startup_failure", "timed_out"}
@@ -101,7 +111,7 @@ def last_alarm_time(now, cron):
 def quiet_minutes(timer, wait):
     """How long with no fetch before `timer` starts one. `wait` is what the timer is really
     set to on GitHub; if someone changes it there, the quiet time changes in proportion."""
-    planned_wait, quiet = TIMERS[timer]
+    planned_wait, quiet = ALL_TIMERS[timer]
     return quiet * wait / planned_wait
 
 
@@ -187,19 +197,19 @@ def ring(env=os.environ, now=None, sleep=time.sleep):
     run_url = f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/{run_id}"
     clock = (lambda: now) if now else (lambda: datetime.now(timezone.utc))    # `now` is given only by the tests
     now = clock()
-    if timer not in TIMERS:
-        return broken(f"`{timer}` is not one of the timers: {', '.join(TIMERS)}.", repo, run_url)
+    if timer not in ALL_TIMERS:
+        return broken(f"`{timer}` is not one of the timers: {', '.join(ALL_TIMERS)}.", repo, run_url)
 
     # Did GitHub really wait? If the environment has lost its wait timer, this runs seconds
     # after the fetch that set it and would never find a gap. That must not pass silently.
     try:
         wait = patiently(wait_minutes, repo, timer)
     except Exception as e:  # noqa: BLE001
-        wait = TIMERS[timer][0]
+        wait = ALL_TIMERS[timer][0]
         print(f"Couldn't read the wait set on GitHub ({e}); taking it to be {wait} minutes.")
     if wait < 1:
         return broken(f"The environment `{timer}` has no wait timer, so this timer rings at once and can never "
-                      f"find a gap. Set it to {TIMERS[timer][0]} minutes: repository Settings, Environments, "
+                      f"find a gap. Set it to {ALL_TIMERS[timer][0]} minutes: repository Settings, Environments, "
                       f"`{timer}`, Wait timer. The README has the one-line command.", repo, run_url)
     try:
         waited = patiently(minutes_since_started, repo, run_id, now)

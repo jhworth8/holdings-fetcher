@@ -11,6 +11,8 @@ name: Backup timer
 #
 #   backup-timer-90-min    starts a fetch if none has started in the last 80 minutes
 #   backup-timer-6-hours   starts a fetch if none has started in the last 2 hours
+#   backup-timer-30-min    starts a fetch if none has started in the last 25 minutes; set
+#                          only while some fund hasn't posted its newest day yet
 #
 # While GitHub's timer works, a newer fetch has always started by then and this does
 # nothing. The full explanation is at the top of backup_timer.py.
@@ -27,6 +29,7 @@ on:
         options:
           - backup-timer-90-min
           - backup-timer-6-hours
+          - backup-timer-30-min
 
 run-name: Backup timer (${{ inputs.timer }})
 

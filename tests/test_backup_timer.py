@@ -55,10 +55,11 @@ check(bt.quiet_minutes(SHORT, 90) == 80 and bt.quiet_minutes(LONG, 360) == 120 a
 
 
 # ---- pretend months -----------------------------------------------------------------------
-def simulate(days, scheduled=(), lose=None, seed=1):
+def simulate(days, scheduled=(), lose=None, seed=1, waiting=lambda minute: False):
     """Play the timers out. `scheduled` are the minutes at which GitHub's own timer starts a
-    run. `lose` is {timer: chance that one of its rings never happens}. Returns the fetches
-    as (minute, started by, reports problems)."""
+    run. `lose` is {timer: chance that one of its rings never happens}. `waiting(minute)` says
+    whether a fetch then finds some fund still waiting (so it also sets the 30-minute timer).
+    Returns the fetches as (minute, started by, reports problems)."""
     rng, lose = random.Random(seed), lose or {}
     t0, fetches, queue, order = at(0), [], [], 0
 
@@ -69,7 +70,7 @@ def simulate(days, scheduled=(), lose=None, seed=1):
 
     def fetch(minute, by, loud=False):
         fetches.append((minute, by, loud))
-        for timer, (wait, _) in bt.TIMERS.items():
+        for timer, (wait, _) in (bt.ALL_TIMERS if waiting(minute) else bt.TIMERS).items():
             if rng.random() >= lose.get(timer, 0):
                 push(minute + 1 + wait + rng.uniform(0, 1.5), "ring", timer)     # about a minute of run time
 
@@ -84,7 +85,7 @@ def simulate(days, scheduled=(), lose=None, seed=1):
             fetch(minute, "schedule")
             continue
         last = t0 + timedelta(minutes=max(f[0] for f in fetches))
-        go, loud, _ = bt.decide(t0 + timedelta(minutes=minute), last, bt.quiet_minutes(timer, bt.TIMERS[timer][0]), CRON)
+        go, loud, _ = bt.decide(t0 + timedelta(minutes=minute), last, bt.quiet_minutes(timer, bt.ALL_TIMERS[timer][0]), CRON)
         if go:
             fetch(minute + 0.5, "backup", loud)
     return sorted(fetches)
@@ -133,6 +134,23 @@ for name, run in (("dead", dead), ("flaky", flaky), ("lossy", lossy)):
     started = [f[0] for f in run if f[1] == "backup"]
     spacing = min(b - a for a, b in zip(started, started[1:]))
     check(spacing >= 80, f"no runaway ({name}): backup fetches are never closer than {spacing:.0f} minutes apart")
+
+# Mornings until about 9 AM (Eastern) some fund is still waiting for its newest day.
+morning = lambda minute: (minute - 5 * 60) % 1440 < 9 * 60      # midnight to 9 AM Eastern (5:00 to 14:00 UTC)
+eager = simulate(DAYS, waiting=morning)
+inside = [b[0] - a[0] for a, b in zip(eager, eager[1:]) if morning(a[0])]
+outside = [b[0] - a[0] for a, b in zip(eager, eager[1:]) if not morning(a[0])]
+check(max(inside) < 35 and min(outside) > 80,
+      f"GitHub's timer dead, funds waiting each night until 9 AM: a fetch every {max(inside):.0f} minutes at most while "
+      f"they wait, and every {min(outside):.0f} or more once they're in")
+started = [f[0] for f in eager if f[1] == "backup"]
+check(min(b - a for a, b in zip(started, started[1:])) >= 25, "no runaway: never two backup fetches within 25 minutes")
+healthy_eager = simulate(DAYS, hourly(DAYS), waiting=morning)
+gaps_waiting = [b[0] - a[0] for a, b in zip(healthy_eager, healthy_eager[1:]) if morning(a[0])]
+extra = sum(1 for f in healthy_eager if f[1] == "backup") / DAYS
+check(max(gaps_waiting) < 35 and extra <= 18,
+      f"GitHub's timer on time every hour: while funds wait the 30-minute timer fills in between hourly runs "
+      f"(longest wait {max(gaps_waiting):.0f} minutes, {extra:.1f} extra fetches a day)")
 
 busy = simulate(DAYS, sorted(hourly(DAYS) + [m + 3 for m in hourly(DAYS, seed=5)]))
 check(not [f for f in busy if f[1] == "backup"], "many runs close together (schedule plus runs by hand) start no extra ones")
@@ -193,6 +211,10 @@ code, gh = ring(at(12), [(150, "success")], timer=LONG, wait=360, waited=361)
 check(len(gh.did("workflow", "run")) == 1, "the 6-hour timer starts a fetch after 2 hours of quiet")
 code, gh = ring(at(12), [(100, "success")], timer=LONG, wait=360, waited=361)
 check(not gh.did("workflow", "run"), "and leaves a 100-minute gap to the 90-minute timer")
+code, gh = ring(at(12), [(26, "success")], timer="backup-timer-30-min", wait=30, waited=31)
+check(len(gh.did("workflow", "run")) == 1, "the 30-minute timer starts a fetch after 25 minutes of quiet")
+code, gh = ring(at(12), [(20, "success")], timer="backup-timer-30-min", wait=30, waited=31)
+check(not gh.did("workflow", "run"), "and not when one started 20 minutes ago")
 code, gh = ring(at(12), [(30, "success")], fail={"run list"})
 check(code == 0 and len(gh.did("workflow", "run")) == 1, "GitHub won't list the runs: start a fetch to be safe")
 code, gh = ring(at(12), [(91, "success")], fail={"api repos/someone/holdings/environments/" + SHORT})
@@ -227,10 +249,12 @@ crons = re.findall(r'- cron: "([^"]+)"', fetch_yml)
 alarm_lines = re.findall(r'ALARM_CRON: "([^"]+)"', fetch_yml + timer_yml)
 check(len(alarm_lines) == 2 and len(set(alarm_lines)) == 1 and alarm_lines[0] in crons,
       "both workflows name the same alarm line, and it is one of the schedule's lines")
-check(re.findall(r"^          - (backup-timer-\S+)$", timer_yml, re.M) == list(bt.TIMERS),
+check(re.findall(r"^          - (backup-timer-\S+)$", timer_yml, re.M) == list(bt.ALL_TIMERS),
       "the timers offered by the workflow are the script's timers")
-check(re.search(r"for timer in ([\w\- ]+); do", fetch_yml).group(1).split() == list(bt.TIMERS),
-      "a fetch run sets every one of them")
+check(re.search(r"for timer in ([\w\- ]+)\$soon; do", fetch_yml).group(1).split() == list(bt.TIMERS),
+      "a fetch run sets the 90-minute and 6-hour timers every time")
+check("WAITING: ${{ steps.fetch.outputs.waiting }}" in fetch_yml and re.search(r'soon="(\S+)"', fetch_yml).group(1) == list(bt.WHILE_WAITING)[0]
+      and "$soon; do" in fetch_yml, "and the 30-minute one only when the fetch says some fund is still waiting")
 check("name: ${{ inputs.timer }}" in timer_yml and "deployment: false" in timer_yml,
       "each timer waits on the environment of the same name, without making a deployment")
 check(re.search(r"^      backup:$", fetch_yml, re.M) and "-f backup=" not in fetch_yml

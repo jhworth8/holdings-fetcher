@@ -3,6 +3,7 @@
 Run from the project root:  python tests/test_fetch.py
 """
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -33,10 +34,12 @@ fh.today_eastern = lambda: today[0]
 
 
 def run(resp, on=None):
+    """One run that asks the site even when the day is already in (the checks below are
+    about what a download does; skipping a fund that's in is checked at the end)."""
     if on:
         today[0] = on
     current[0] = resp
-    return fh.main()
+    return fh.main(["--all"])
 
 
 def check(cond, msg):
@@ -68,9 +71,11 @@ check(run(csv_1125) == 0, "raw (non-JSON) CSV response accepted")
 
 # Stale-file alarm: the feed answers fine but stops moving forward.
 log_text = lambda: (work / "data" / "fetch_log.txt").read_text()
+# The last line a fund wrote (each run ends with a line on which funds are still waiting).
+last_line = lambda: [ln for ln in log_text().splitlines() if "still waiting for" not in ln and "every fund is in" not in ln][-1]
 check(run(csv_1125, on=date(2026, 11, 27)) == 0, "Thanksgiving with no file is not an alarm")
 check(run(csv_1125, on=date(2026, 11, 30)) == 0, "holiday + Friday + a weekend: one trading day missing, not an alarm")
-check(run(csv_1125, on=date(2026, 12, 1)) == 1 and "STALE" in log_text().splitlines()[-1],
+check(run(csv_1125, on=date(2026, 12, 1)) == 1 and "STALE" in last_line(),
       "2 trading days missing (Fri + Mon) exits 1 with STALE in the log")
 check((d / "latest.csv").read_bytes() == f1125.read_bytes(), "stale run still keeps latest.csv correct")
 csv_1127 = csv_1125.replace("as of 11/25/2026", "as of 11/27/2026")
@@ -83,17 +88,17 @@ f1127 = d / "Sequoia_ETF_Holdings_2026-11-27.csv"
 csv_1130 = csv_1127.replace("as of 11/27/2026", "as of 11/30/2026")
 cut_off = "\r\n".join(csv_1130.split("\r\n")[:12]) + "\r\n"       # the first 9 of 39 holdings
 f1130, kept = d / "Sequoia_ETF_Holdings_2026-11-30.csv", d / "rejected" / "Sequoia_ETF_Holdings_2026-11-30.csv"
-check(run(cut_off, on=date(2026, 12, 1)) == 1 and not f1130.exists() and "weights add up" in log_text().splitlines()[-1],
+check(run(cut_off, on=date(2026, 12, 1)) == 1 and not f1130.exists() and "weights add up" in last_line(),
       "a file cut off partway is refused: its weights don't add up to 100%")
 check(kept.read_bytes() == cut_off.encode(), "the refused file is kept in rejected/, so nothing is lost")
 check((d / "latest.csv").read_bytes() == f1127.read_bytes(), "latest.csv is still the last good day")
 fh.WEIGHT_TOTAL_RANGE = (0, 1000)                                    # to reach the row-count check
-check(run(cut_off) == 1 and not f1130.exists() and "looks cut off" in log_text().splitlines()[-1],
+check(run(cut_off) == 1 and not f1130.exists() and "looks cut off" in last_line(),
       "a file with under half the last day's rows is refused")
 check(run("\r\n".join(csv_1127.split("\r\n")[:12]) + "\r\n") == 1 and f1127.read_bytes() == csv_1127.encode(),
       "a cut-off resend of a day already saved doesn't replace the good copy")
 fh.WEIGHT_TOTAL_RANGE = (90, 110)
-check(run(csv_1127.replace("as of 11/27/2026", "as of 12/15/2026")) == 1 and "in the future" in log_text().splitlines()[-1]
+check(run(csv_1127.replace("as of 11/27/2026", "as of 12/15/2026")) == 1 and "in the future" in last_line()
       and not (d / "Sequoia_ETF_Holdings_2026-12-15.csv").exists(), "a file dated in the future is refused")
 
 # The audit's case: the last four lines lost (small holdings and cash, under 10% of the
@@ -102,10 +107,10 @@ lines_1127 = csv_1127.split("\r\n")
 cut = "\r\n".join(lines_1127[:-4] + [""])
 check(90 <= fh.weight_total(cut) <= 95, "(a file missing its last three lines still adds up to over 90%)")
 check(run(cut.replace("as of 11/27/2026", "as of 11/30/2026"), on=date(2026, 11, 30)) == 1
-      and "lines look missing" in log_text().splitlines()[-1],
+      and "lines look missing" in last_line(),
       "a file missing its last three lines (5% of the fund) is refused: its weights fall short of the last day's")
 half_line = "\r\n".join(lines_1127[:-2] + [lines_1127[-2][:30], ""])
-check(run(half_line.replace("as of 11/27/2026", "as of 11/30/2026")) == 1 and "cut short" in log_text().splitlines()[-1],
+check(run(half_line.replace("as of 11/27/2026", "as of 11/30/2026")) == 1 and "cut short" in last_line(),
       "a file whose last line stops halfway is refused")
 
 # A site that fails once and answers a minute later: tried again after the other funds,
@@ -145,6 +150,39 @@ fh.download = exploding_download
 check(run(csv_1130) == 1 and f1130.read_bytes() == csv_1130.encode() and "[boom] FAILED" in log_text(),
       "a crash in one fund is logged, exits 1, and the next fund is still saved")
 fh.FUNDS, fh.download = real_funds, real_download
+
+# A fund that has the newest day it can have (the trading day before today) isn't asked
+# again that day. Until it has, each run says so, and on GitHub the run's output lists it
+# as waiting (the workflow then looks again in 30 minutes).
+asked = []
+fh.download = lambda fund: asked.append(fund["slug"]) or current[0]
+gh_output = work / "github_output.txt"
+os.environ["GITHUB_OUTPUT"] = str(gh_output)
+current[0], today[0] = csv_1130, date(2026, 12, 1)
+check(fh.main([]) == 0 and not asked and "not asked again today: SEQ" in log_text().splitlines()[-1]
+      and gh_output.read_text() == "waiting=\n", "Tuesday with Monday's file saved: the site isn't asked, nothing waiting")
+today[0] = date(2026, 12, 2)
+check(fh.main([]) == 0 and asked == ["sequoia"] and gh_output.read_text().endswith("waiting=SEQ\n")
+      and "still waiting for 2026-12-01: SEQ" in log_text().splitlines()[-1],
+      "Wednesday without Tuesday's file: the site is asked, and the fund is reported as still waiting")
+asked.clear()
+current[0] = csv_1201
+check(fh.main([]) == 0 and asked == ["sequoia"] and gh_output.read_text().endswith("waiting=\n")
+      and "every fund is in through 2026-12-01" in log_text().splitlines()[-1], "Tuesday's file comes: nothing waiting")
+asked.clear()
+check(fh.main([]) == 0 and not asked, "so the next run doesn't ask")
+check(fh.main(["--all"]) == 0 and asked == ["sequoia"], "--all asks anyway")
+asked.clear()
+check(fh.main(["--only", "sequoia"]) == 0 and asked == ["sequoia"], "and so does --only")
+seq = fh.FUNDS[0]
+check(fh.already_in(seq, date(2026, 12, 2)) and fh.already_in(dict(seq, dated=True), date(2026, 12, 2)),
+      "a fund with one file per day online is in when it has every trading day of the last ten")
+f1127.rename(f1127.with_suffix(".bak"))
+check(fh.already_in(seq, date(2026, 12, 2)) and not fh.already_in(dict(seq, dated=True), date(2026, 12, 2)),
+      "one with a trading day missing (Friday 11/27) isn't, so that day is tried again")
+f1127.with_suffix(".bak").rename(f1127)
+del os.environ["GITHUB_OUTPUT"]
+fh.download = real_download
 
 # A fund whose file is a plain download (no form) is fetched with GET; a form means POST.
 import importlib  # noqa: E402

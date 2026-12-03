@@ -131,14 +131,22 @@ jobs:
       # In case GitHub's timer doesn't start the next run: two timers that will, one in 90
       # minutes and one in 6 hours. Each does nothing if a run has started by then
       # (backup_timer.py explains). Only on main, or carrying on a chain a timer started.
+      # While some fund hasn't posted its newest day yet (the fetch step's "waiting"), a
+      # third in 30 minutes, so those funds are looked at every half hour until they're in.
       - name: Set the backup timers
         if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.backup != '') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          WAITING: ${{ steps.fetch.outputs.waiting }}
         run: |
           failed=0
-          for timer in backup-timer-90-min backup-timer-6-hours; do
+          soon=""
+          if [ -n "$WAITING" ]; then
+            echo "Still waiting for: $WAITING. Looking again in 30 minutes."
+            soon="backup-timer-30-min"
+          fi
+          for timer in backup-timer-90-min backup-timer-6-hours $soon; do
             gh workflow run backup-timer.yml --ref "$GITHUB_REF_NAME" -f timer="$timer" \
               || { sleep 20; gh workflow run backup-timer.yml --ref "$GITHUB_REF_NAME" -f timer="$timer"; } \
               || { echo "Could not set $timer."; failed=1; }

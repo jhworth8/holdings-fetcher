@@ -73,6 +73,9 @@ Every run ends by setting two backup timers on GitHub: one for 90 minutes and on
 - **While GitHub's timer works, they do nothing.** A newer run has always started by the time they ring.
 - **When GitHub's timer misses, the 90-minute timer starts the run.** That run sets the next timers, so fetching carries on every hour and a half, for as long as GitHub's timer stays silent.
 - **If a 90-minute timer is itself lost, the 6-hour ones are still waiting.** Each of the runs before it set one.
+- **While a fund hasn't posted its newest day yet, a run also sets a 30-minute timer** (it starts a run if none has started in the last 25 minutes). So in the early morning, while files are still arriving, the funds still missing are looked at every half hour, and once every fund is in, runs go back to every hour and a half.
+
+A fund that already has the newest day it can have (the trading day before today) isn't asked again that day, so most runs ask only the few funds still missing. The funds post at different times: most around 1 AM Eastern, Baron (BCGD, BCSM) and T. Rowe Price (TCAF) about 5 to 7 AM, Wasatch (WSMD) about 7 to 9 AM. The log notes the time Baron's page says it was last edited, to learn its pattern.
 
 The waiting uses nothing: each timer is a GitHub "environment" with a wait timer, and no machine runs until the wait is over. It can't run away either, because a timer starts a run only after a long gap with none.
 
@@ -153,17 +156,18 @@ GitHub runs it every morning even if no computer is on, so no day gets missed.
 1. Create a new GitHub repo and upload everything in this folder. Make it **public** if an Excel workbook will load `history.csv` straight from GitHub, because the workbook can't sign in to a private repo. The repo holds only this code and the fund's own published holdings. Keep the `.github/workflows/` and `data/` paths as they are.
 2. Go to the **Actions** tab, open **Fetch ETF holdings**, and click **Run workflow** to test it.
 3. After a minute or two, check `data/fetch_log.txt`. On the next day the fund posts, a report appears in `data/sequoia/reports/`, and a short summary shows on the run's page.
-4. Create the two backup timers, once. In **Settings → Environments**, make an environment named `backup-timer-90-min` with a **Wait timer** of 90 minutes, and one named `backup-timer-6-hours` with 360. Or from a terminal, with your own `OWNER/REPO`:
+4. Create the three backup timers, once. In **Settings → Environments**, make an environment named `backup-timer-90-min` with a **Wait timer** of 90 minutes, one named `backup-timer-6-hours` with 360, and one named `backup-timer-30-min` with 30. Or from a terminal, with your own `OWNER/REPO`:
 
    ```
    gh api -X PUT repos/OWNER/REPO/environments/backup-timer-90-min -F wait_timer=90
    gh api -X PUT repos/OWNER/REPO/environments/backup-timer-6-hours -F wait_timer=360
+   gh api -X PUT repos/OWNER/REPO/environments/backup-timer-30-min -F wait_timer=30
    ```
 
    Wait timers are free on public repos. If one is missing, the timer's run fails and says so in an issue.
 5. Optional: set up the outside alert, which emails you if no run happens at all. See "An outside alert, for when nothing runs at all".
 
-It runs once an hour, at 17 minutes past. Each file is up for about 24 hours, and GitHub sometimes starts a scheduled run late or skips one, so a day is lost only if every try that day fails. A run that finds nothing new saves and commits nothing, apart from one log-only commit a day that shows the schedule is alive. Each run takes well under a minute for all nine funds. This repo is public, and GitHub doesn't charge or count minutes for Actions on public repos. (A private repo gets 2,000 free minutes a month; hourly runs would use about 750 of them.) When a run fails, GitHub emails whoever last edited the schedule lines in the workflow file.
+It runs once an hour, at 17 minutes past. Each file is up for about 24 hours, and GitHub sometimes starts a scheduled run late or skips one, so a day is lost only if every try that day fails. A run that finds nothing new saves and commits nothing, apart from one log-only commit a day that shows the schedule is alive. Each run takes well under a minute for all fourteen funds. This repo is public, and GitHub doesn't charge or count minutes for Actions on public repos. (A private repo gets 2,000 free minutes a month; GitHub counts each run, and each backup timer's ring, as at least a minute, so about 30 runs and 70 rings a day would use about 3,000.) When a run fails, GitHub emails whoever last edited the schedule lines in the workflow file.
 
 Before each run publishes anything, `tests/test_contract.py` checks that the tables are still in the shape every copy of the workbook expects. If they aren't, the day's files are saved but the tables online stay as they were: a workbook showing yesterday is better than a workbook showing an error.
 

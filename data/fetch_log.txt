@@ -822,3 +822,28 @@
 2026-12-04 13:05:08  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-03.csv (91 rows)
 2026-12-04 13:05:08  every fund is in through 2026-12-03
 2026-12-04 13:05:08  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-02_to_2026-12-03.xlsx
+2026-12-05 05:54:30  [sequoia] nothing new: still as of 2026-12-03
+2026-12-05 05:54:31  [primecap] NEW: saved PRIMECAP_Odyssey_Discovery_ETF_Holdings_2026-12-04.csv (70 rows)
+2026-12-05 05:54:31  [baron-global] failed (trying again after the other funds): the fund's page no longer names its holdings file; first 200 chars: '<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8" data-next-head=""/><meta name="viewport" content="width=device-width" data-next-head=""/><title data-next-head="">Baron Global Durable Advant'
+2026-12-05 05:54:31  [baron-smid] failed (trying again after the other funds): the fund's page no longer names its holdings file; first 200 chars: '<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8" data-next-head=""/><meta name="viewport" content="width=device-width" data-next-head=""/><title data-next-head="">Baron SMID Cap ETF</title><'
+2026-12-05 05:54:32  [wasatch] nothing new: still as of 2026-12-03
+2026-12-05 05:54:32  [troweprice] nothing new: still as of 2026-12-03
+2026-12-05 05:54:33  [granny-smid] NEW: saved Granny_Shots_US_Small_Mid_Cap_ETF_Holdings_2026-12-04.csv (65 rows)
+2026-12-05 05:54:34  [granny-large] NEW: saved Granny_Shots_US_Large_Cap_ETF_Holdings_2026-12-04.csv (45 rows)
+2026-12-05 05:54:35  [akre] NEW: saved Akre_Focus_ETF_Holdings_2026-12-04.csv (21 rows)
+2026-12-05 05:54:35  [aot] NEW: saved AOT_Growth_and_Innovation_ETF_Holdings_2026-12-04.csv (47 rows)
+2026-12-05 05:54:35  [wedbush] NEW: saved Wedbush_AI_Revolution_ETF_Holdings_2026-12-04.csv (31 rows)
+2026-12-05 05:54:36  [running-oak] nothing new: still as of 2026-12-03
+2026-12-05 05:54:36  [simplify] NEW: saved Simplify_Health_Care_ETF_Holdings_2026-12-04.csv (52 rows)
+2026-12-05 05:54:36  [tremblant] NEW: saved Tremblant_Global_ETF_Holdings_2026-12-04.csv (31 rows)
+2026-12-05 05:55:37  [baron-global] FAILED: the fund's page no longer names its holdings file; first 200 chars: '<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8" data-next-head=""/><meta name="viewport" content="width=device-width" data-next-head=""/><title data-next-head="">Baron Global Durable Advant'
+2026-12-05 05:55:37  [baron-smid] FAILED: the fund's page no longer names its holdings file; first 200 chars: '<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8" data-next-head=""/><meta name="viewport" content="width=device-width" data-next-head=""/><title data-next-head="">Baron SMID Cap ETF</title><'
+2026-12-05 05:55:37  still waiting for 2026-12-04: SEQ, BCGD, BCSM, WSMD, TCAF, RUNN
+2026-12-05 05:55:37  [primecap] report saved: PRIMECAP_Odyssey_Discovery_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-05 05:55:38  [granny-smid] report saved: Granny_Shots_US_Small_Mid_Cap_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-05 05:55:38  [granny-large] report saved: Granny_Shots_US_Large_Cap_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-05 05:55:38  [akre] report saved: Akre_Focus_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-05 05:55:38  [aot] report saved: AOT_Growth_and_Innovation_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-05 05:55:38  [wedbush] report saved: Wedbush_AI_Revolution_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-05 05:55:38  [simplify] report saved: Simplify_Health_Care_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-05 05:55:38  [tremblant] report saved: Tremblant_Global_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx

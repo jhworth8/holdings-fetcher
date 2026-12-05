@@ -783,35 +783,100 @@ def as_csv(rows):
     return out.getvalue()
 
 
+BARON_FILES = "https://www.baroncapitalgroup.com/api/product/media/csv/"
+BARON_COLUMNS = [("Holding", "holding"), ("Ticker", "ticker"), ("Weight (%)", "weight"),
+                 ("Market Value ($)", "market_value"), ("Quantity", "quantity"), ("CUSIP", "cusip"),
+                 ("ISIN", "isin"), ("SEDOL", "sedol"), ("Currency Code", "currency_code")]
+
+
+def baron_as_of(text):
+    """The as-of date on the closing line of Baron's holdings file, or None when `text`
+    isn't that file (an error page, say)."""
+    m = re.search(r'^"?as of date"?,\s*"?(\d{4}-\d{2}-\d{2})', text, re.M)
+    return date.fromisoformat(m.group(1)) if m and re.search(r"^Holding,", text, re.M) else None
+
+
+def baron_on_page(page, at):
+    """The holdings written into the fund's page itself (they follow the file's name, which
+    is at `at`), in the file's own layout, so they read the same way. None if not there."""
+    start = page.find('"fund_api_data":', at, at + 2000) if at >= 0 else -1
+    if start < 0:
+        return None
+    try:
+        data = json.JSONDecoder().raw_decode(page, start + len('"fund_api_data":'))[0]
+        text = as_csv([["Daily Holdings (from the fund's page)"], [title for title, _ in BARON_COLUMNS]]
+                      + [[r.get(key) or "" for _, key in BARON_COLUMNS] for r in data["data"]]
+                      + [["as of date", data["asofDate"]]])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return text if data["data"] and baron_as_of(text) else None
+
+
 def fetch_baron(fund, url, day):
-    """Baron: the file's name changes every day (BCSM-HOLDINGS-20261130-0.csv). The fund's
-    page names today's file, and the site's own download link adds an id."""
-    page = request(fund, url)
-    name = re.search(r'"field_etf_daily_holdings_json":\{[^{}]*?"current_file_name":"([^"]+)"', page)
-    link = re.search(r'/api/product/media/csv/[^"?]+\?product_type=etf-downloads&(?:amp;)?id=([0-9a-f-]+)', page)
-    if not (name and link):
-        raise FetchError(f"the fund's page no longer names its holdings file; first 200 chars: {page[:200]!r}")
+    """Baron: the file's name changes every day (BCSM-HOLDINGS-20261130-0.csv), so the fund's
+    page is read first. From there, three ways lead to the same holdings, and a change to
+    one of them doesn't stop the fetch:
+
+      1. the page's own "Download Daily Holdings" link, exactly as the page writes it;
+      2. the file's address made from its name: the name in the page's data or, when the
+         page doesn't give one, the fund's ticker and the last trading day (the site
+         answers with the current file whatever date the name carries: seen Dec 5, 2026);
+      3. the holdings written into the page itself.
+
+    The as-of date is always the one inside what was served, never the one in a name, and
+    when the page's own holdings are newer than the file served, the page's are used.
+
+    Why three: until Dec 4, 2026 the link ended ?product_type=etf-downloads&id=..., and
+    this step looked for exactly that. The site dropped the ending overnight and both funds
+    failed, with the same file still one plain link away."""
+    slug = fund["slug"]
+    problems = []
+    try:
+        page = request(fund, url)
+    except FetchError as e:
+        page = ""
+        problems.append(f"the fund's page: {e}")
+    at = page.find('"field_etf_daily_holdings_json":')
+    named = re.search(r'"current_file_name":"([\w.-]+)"', page[at:at + 1000]) if at >= 0 else None
+    link = re.search(r'href="/api/product/media/csv/([^"\s]+)"[^>]*>\s*Download Daily Holdings', page)
     # The page says when it was last edited: logged, to learn when Baron posts each day.
     # (Other edits, like the evening price, move it too.)
     edited = re.search(r'"changed":"(\d{4}-\d{2}-\d{2}T[\d:]+[+-]\d\d:\d\d)"', page)
-    if edited:
-        log(f"[{fund['slug']}] the fund's page names {name.group(1)}; page last edited {eastern(edited.group(1))}")
-    try:
-        return request(fund, f"https://www.baroncapitalgroup.com/api/product/media/csv/{name.group(1)}"
-                             f"?product_type=etf-downloads&id={link.group(1)}")
-    except FetchError:
-        # The page can name a file before the site serves it. The page carries the same
-        # holdings as JSON: written out in the file's own layout, they read the same way.
-        at = page.find('"fund_api_data":', name.start())
-        if at < 0:
-            raise
-        data = json.JSONDecoder().raw_decode(page, at + len('"fund_api_data":'))[0]
-        keys = ["holding", "ticker", "weight", "market_value", "quantity", "cusip", "isin", "sedol", "currency_code"]
-        return as_csv([["Daily Holdings (from the fund's page)"],
-                       ["Holding", "Ticker", "Weight (%)", "Market Value ($)", "Quantity", "CUSIP", "ISIN", "SEDOL",
-                        "Currency Code"]]
-                      + [[r.get(k) or "" for k in keys] for r in data["data"]]
-                      + [["as of date", data["asofDate"]]])
+    if named and edited:
+        log(f"[{slug}] the fund's page names {named.group(1)}; page last edited {eastern(edited.group(1))}")
+
+    names = [html.unescape(link.group(1))] if link else []
+    names.append(named.group(1) if named else
+                 f"{fund['ticker']}-HOLDINGS-{previous_trading_day(today_eastern()):%Y%m%d}-0.csv")
+    served = None
+    for name in dict.fromkeys(names):       # each address once, the page's own link first
+        what = f"{name.split('?')[0]} ({'the link on the page' if link and name == names[0] else 'by name'})"
+        try:
+            text = request(fund, BARON_FILES + name)
+        except FetchError as e:
+            problems.append(f"{what}: {e}")
+            continue
+        if baron_as_of(text):
+            served = text
+            break
+        problems.append(f"{what}: not a holdings file; first 100 chars: {text[:100]!r}")
+
+    # The page can name a file before the site serves it, and it carries the same holdings.
+    on_page = baron_on_page(page, at)
+    if served and on_page and baron_as_of(on_page) > baron_as_of(served):
+        log(f"[{slug}] the file served is as of {baron_as_of(served)} and the fund's page has "
+            f"{baron_as_of(on_page)}: taking the page's holdings")
+        return on_page
+    if served:
+        if not link or problems:
+            log(f"[{slug}] got the file another way ("
+                + "; ".join(problems + ([] if link else ["no \"Download Daily Holdings\" link on the page"])) + ")")
+        return served
+    if on_page:
+        log(f"[{slug}] the file wasn't served ({'; '.join(problems)}): taking the holdings on the fund's page")
+        return on_page
+    raise FetchError("no holdings from the fund's file or its page (" + "; ".join(problems)
+                     + f"); the page's first 200 chars: {page[:200]!r}")
 
 
 def convert_baron(text, fund):

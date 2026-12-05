@@ -80,7 +80,7 @@ check(len(stocks) == 66 and len(cash) == 4 and abs(total(all_) - 100) < 0.1,
 asked = mock(page("baron_bcgd_page.html.gz"), text("baron_bcgd.csv"))
 served = fh.download(FUND["baron-global"])
 check(served == text("baron_bcgd.csv") and "/api/product/media/csv/BCGD-HOLDINGS-20261127-0.csv?product_type=etf-downloads&id="
-      in asked[1], "BCGD: the file named on the page is the one asked for, with the site's id")
+      in asked[1], "BCGD: the page's download link is asked for exactly as the page writes it (in November, with an id)")
 as_of, all_, stocks, cash = save("baron-global", served)
 check(as_of == date(2026, 11, 27), "BCGD: as-of date from the file's last line")
 check(all_["92826C839"]["shares"] == 1609 and all_["92826C839"]["value"] == 691162.04, "BCGD: Visa read exactly")
@@ -90,15 +90,72 @@ check(len(stocks) == 40 and len(cash) == 2 and any(h["value"] == -1916.94 for h 
       "BCGD: 40 stocks; 2 cash lines, one negative (written in brackets in the file)")
 by_csv = {k: (h["shares"], h["value"]) for k, h in all_.items()}
 shutil.rmtree(fh.DATA_DIR / "baron-global")
-mock(page("baron_bcgd_page.html.gz"), fh.FetchError("request failed after 3 tries: HTTP Error 404"))
+not_served = fh.FetchError("request failed after 3 tries: HTTP Error 404")
+asked = mock(page("baron_bcgd_page.html.gz"), not_served, not_served)
 served = fh.download(FUND["baron-global"])
 as_of2, all2, _, _ = save("baron-global", served)
 check(as_of2 == as_of and {k: (h["shares"], h["value"]) for k, h in all2.items()} == by_csv,
       "BCGD: when the named file isn't served yet, the holdings on the page itself give the same day")
+check(asked[2].endswith("/api/product/media/csv/BCGD-HOLDINGS-20261127-0.csv"),
+      "BCGD: before that, the file is asked for by its name alone as well")
 shutil.rmtree(fh.DATA_DIR / "baron-global")
 as_of, all_, stocks, cash = save("baron-smid", text("baron_bcsm.csv"))
 check(as_of == date(2026, 11, 30) and len(stocks) == 50 and all_["781154109"]["symbol"] == "RBRK",
       "BCSM: 50 stocks as of 11/30")
+shutil.rmtree(fh.DATA_DIR / "baron-smid")
+
+# On Dec 5, 2026 Baron's site dropped the ?product_type=...&id=... ending from its download
+# link. The fetch looked for exactly that ending, so both funds failed while the file was
+# one plain link away. These are that day's page and file, and every other way it can go.
+BCSM, dec5, dec3 = FUND["baron-smid"], page("baron_bcsm_page_2026-12-05.html.gz"), text("baron_bcsm_2026-12-03.csv")
+FILES = "https://www.baroncapitalgroup.com/api/product/media/csv/"
+check('?product_type=etf-downloads' not in dec5 and 'href="/api/product/media/csv/BCSM-HOLDINGS-20261203-0.csv"' in dec5,
+      "BCSM: the page of Dec 5 links the file by its bare name")
+asked = mock(dec5, dec3)
+served = fh.download(BCSM)
+check(served == dec3 and asked[1:] == [FILES + "BCSM-HOLDINGS-20261203-0.csv"],
+      "BCSM: the bare link is followed, in one request")
+as_of, all_, stocks, cash = save("baron-smid", served)
+check(as_of == date(2026, 12, 3) and len(stocks) == 50, "BCSM: 50 stocks as of 12/03 from that file")
+by_csv = {k: (h["shares"], h["value"]) for k, h in all_.items()}
+shutil.rmtree(fh.DATA_DIR / "baron-smid")
+
+no_link = dec5.replace("Download Daily Holdings", "Daily Holdings")
+check(no_link != dec5, "(the test page without its download link really is different)")
+asked = mock(no_link, dec3)
+check(fh.download(BCSM) == dec3 and asked[1:] == [FILES + "BCSM-HOLDINGS-20261203-0.csv"],
+      "BCSM: with no download link on the page, the file named in the page's data is asked for")
+
+no_name = no_link.replace('"field_etf_daily_holdings_json"', '"field_renamed"')
+guess = f"BCSM-HOLDINGS-{fh.previous_trading_day(fh.today_eastern()):%Y%m%d}-0.csv"
+asked = mock(no_name, dec3)
+check(fh.download(BCSM) == dec3 and asked[1:] == [FILES + guess],
+      "BCSM: with no link and no name, the file is asked for by ticker and the last trading day")
+asked = mock(fh.FetchError("request failed after 3 tries: HTTP Error 503"), dec3)
+check(fh.download(BCSM) == dec3 and asked[1:] == [FILES + guess], "BCSM: the same when the page can't be read at all")
+as_of, _, _, _ = save("baron-smid", dec3)
+check(as_of == date(2026, 12, 3), "BCSM: the day saved is the one inside the file, whatever date was in the name asked for")
+shutil.rmtree(fh.DATA_DIR / "baron-smid")
+
+mock(dec5, text("baron_bcsm.csv"))      # the site answers with an older day's file (11/30)
+served = fh.download(BCSM)
+as_of, all2, _, _ = save("baron-smid", served)
+check(as_of == date(2026, 12, 3) and {k: (h["shares"], h["value"]) for k, h in all2.items()} == by_csv,
+      "BCSM: when the file served is older than the holdings on the page, the page's are taken, and they match the file's")
+shutil.rmtree(fh.DATA_DIR / "baron-smid")
+
+mock(dec5, "<!DOCTYPE html><html><body>Something went wrong</body></html>")
+served = fh.download(BCSM)
+check(fh.baron_as_of(served) == date(2026, 12, 3) and served.startswith("Daily Holdings (from the fund's page)"),
+      "BCSM: an error page served in the file's place isn't taken for holdings; the page's own are used")
+
+mock(no_name, not_served)
+try:
+    fh.download(BCSM)
+    check(False, "BCSM: no file and no holdings on the page is a failure")
+except fh.FetchError as e:
+    check("no holdings from the fund's file or its page" in str(e) and guess in str(e) and "404" in str(e),
+          "BCSM: no file and no holdings on the page is a failure that says what was tried")
 
 # ---- Wasatch (WSMD): no dollars in the file; total assets from the fund's page
 mock(text("wasatch_wsmd.csv"), page("wasatch_page.html.gz"))

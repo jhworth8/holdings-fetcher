@@ -904,3 +904,10 @@
 2026-12-07 12:15:23  [wasatch] nothing new: still as of 2026-12-03
 2026-12-07 12:15:23  still waiting for 2026-12-04: BCSM, WSMD
 2026-12-07 12:15:23  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-07 12:46:15  in through 2026-12-04, not asked again today: SEQ, POMG, BCGD, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-07 12:46:15  [baron-smid] the fund's page names BCSM-HOLDINGS-20261204-0.csv; page last edited 2026-12-07 07:16 ET
+2026-12-07 12:46:16  [baron-smid] NEW: saved Baron_SMID_Cap_ETF_Holdings_2026-12-04.csv (52 rows)
+2026-12-07 12:46:16  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-04.csv (91 rows)
+2026-12-07 12:46:16  every fund is in through 2026-12-04
+2026-12-07 12:46:16  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx
+2026-12-07 12:46:16  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-03_to_2026-12-04.xlsx

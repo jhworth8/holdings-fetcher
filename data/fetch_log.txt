@@ -977,3 +977,8 @@
 2026-12-08 12:19:01  [wedbush] nothing new: still as of 2026-12-04
 2026-12-08 12:19:01  still waiting for 2026-12-07: WSMD, IVES
 2026-12-08 12:19:01  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-04_to_2026-12-07.xlsx
+2026-12-08 12:50:05  in through 2026-12-07, not asked again today: SEQ, POMG, BCGD, BCSM, TCAF, GRNJ, GRNY, AKRE, AOTG, RUNN, PINK, TOGA
+2026-12-08 12:50:05  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-07.csv (91 rows)
+2026-12-08 12:50:05  [wedbush] nothing new: still as of 2026-12-04
+2026-12-08 12:50:05  still waiting for 2026-12-07: IVES
+2026-12-08 12:50:06  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-04_to_2026-12-07.xlsx

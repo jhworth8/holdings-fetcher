@@ -1,0 +1,47 @@
+Holdings as of,"December 9, 2026"
+Ticker,CUSIP,Name,Sector,Weight,Shares,Market Value,Last Price,Market Price Ch%
+AAPL,037833100,Apple Inc.,Information Technology,2.26%,"229,700","$81,325,285",$352.40,-0.47%
+AMD,007903107,Advanced Micro Devices,Information Technology,1.85%,"158,762","$66,514,928",$411.00,-1.90%
+AMZN,023135106,Amazon.Com Inc,Consumer Discretionary,2.24%,"309,595","$80,318,231",$256.60,-1.09%
+ANET,040413205,Arista Networks,Information Technology,2.34%,"433,482","$83,930,785",$190.12,-1.81%
+BNY,064058100,Bank of New York Mellon Corporation,Financials,2.24%,"546,584","$80,391,575",$147.08,2.43%
+CAT,149123101,Caterpillar Inc.,Industrials,2.28%,"145,223","$81,818,638",$556.25,-1.27%
+CDNS,127387108,Cadence Design Systems,Information Technology,2.23%,"261,298","$80,218,486",$305.10,-0.62%
+CF,125269100,"CF Industries Holding, Inc.",Materials,2.25%,"693,821","$80,885,652",$116.58,-1.00%
+COST,22160K105,Costco Wholesale Corp,Consumer Staples,2.23%,"73,735","$80,065,887","$1,086.89",0.09%
+DE,244199105,Deere & Company,Industrials,2.31%,"127,097","$82,954,941",$652.69,-1.29%
+ETN,G29183103,"Eaton Corporation, plc Ordinary Shares",Industrials,2.22%,"241,944","$79,604,415",$323.30,-1.74%
+FCX,35671D857,Freeport-McMoran Inc.,Materials,2.33%,"1,584,352","$83,669,629",$52.52,-0.55%
+GE,369604301,GE Aerospace,Industrials,2.30%,"247,050","$82,690,106",$332.95,0.10%
+GEV,36828A101,GE Vernova Inc.,Industrials,2.14%,"103,884","$76,827,412",$726.64,-1.75%
+GOOGL,02079K305,Alphabet Inc. Class A Common Stock,Communication Services,2.28%,"287,615","$81,840,848",$282.00,-0.90%
+GS,38141G104,Goldman Sachs Group Inc.,Financials,2.09%,"93,287","$75,210,778",$803.00,-0.40%
+HOOD,770700102,"Robinhood Markets, Inc. Class A Common Stock",Financials,2.28%,"1,182,124","$82,015,763",$68.25,-1.63%
+INTC,458140100,Intel Corp,Information Technology,2.29%,"1,485,773","$82,237,536",$54.05,-2.35%
+JPM,46625H100,JPMorgan Chase & Co.,Financials,2.16%,"248,625","$77,454,146",$309.97,-0.50%
+KLAC,482480100,KLA Corporation Common Stock,Information Technology,2.19%,"561,700","$78,475,107",$136.51,-2.29%
+LLY,532457108,Eli Lilly & Co.,Health Care,2.31%,"58,196","$82,876,924","$1,423.84",-0.02%
+LMT,539830109,Lockheed Martin Corp.,Industrials,2.43%,"140,336","$87,430,731",$623.01,0.77%
+MCK,58155Q103,McKesson Corporation,Health Care,2.29%,"75,932","$82,341,420","$1,084.41",0.40%
+MNST,61174X109,Monster Beverage Corporation,Consumer Staples,2.21%,"1,808,231","$79,399,423",$43.97,-2.70%
+MSFT,594918104,Microsoft Corp,Information Technology,2.14%,"161,202","$76,874,010",$470.19,-1.40%
+MSTR,594972408,MicroStrategy Inc,Information Technology,1.55%,"863,961","$55,639,088",$63.73,-1.04%
+MU,595112103,"Micron Technology, Inc.",Information Technology,2.14%,"115,581","$76,878,702",$651.49,-2.05%
+NFLX,64110L106,NetFlix Inc,Communication Services,2.26%,"1,365,722","$81,205,830",$59.27,-0.32%
+NOW,81762P102,"SERVICENOW, INC.",Information Technology,2.14%,"891,539","$76,823,916",$85.02,-1.33%
+NVDA,67066G104,Nvidia Corp,Information Technology,1.90%,"526,691","$68,396,093",$128.46,-1.08%
+OKE,30609A109,"Oneok, Inc.",Energy,2.41%,"925,022","$86,572,809",$93.33,1.45%
+ORCL,68389X105,Oracle Corp,Information Technology,1.91%,"705,098","$68,521,424",$94.91,-2.34%
+ORLY,67103H107,"O'Reilly Automotive, Inc.",Consumer Discretionary,2.22%,"885,712","$79,776,080",$89.30,-3.27%
+PKG,695156109,Packaging Corp of America,Materials,2.26%,"331,303","$81,155,983",$244.96,-0.26%
+PLTR,69608A108,Palantir Technologies Inc. Class A Common Stock,Information Technology,2.67%,"519,778","$95,857,459",$181.35,-1.66%
+PM,718172109,Philip Morris International Inc.,Consumer Staples,2.22%,"423,489","$79,874,260",$188.61,-0.17%
+PWR,74762E102,"Quanta Services, Inc.",Industrials,2.33%,"134,857","$83,752,940",$621.05,-0.26%
+SPCX,84615Q103,Space Exploration Technologies Corp. Class A Common Stock,Communication Services,2.14%,"567,716","$76,712,625",$132.60,-1.87%
+TMO,883556102,"Thermo Fisher Scientific, Inc.",Health Care,2.36%,"118,934","$84,936,716",$717.00,0.40%
+TSLA,88160R101,"Tesla, Inc. Common Stock",Consumer Discretionary,2.15%,"211,997","$77,315,306",$358.00,-1.84%
+UNH,91324P102,UNITEDHEALTH GROUP INCORPORATED (Delaware),Health Care,2.20%,"218,871","$79,139,376",$359.12,-0.68%
+UNP,907818108,Union Pacific Corp.,Industrials,2.22%,"271,794","$79,907,436",$294.00,-1.75%
+V,92826C839,VISA Inc.,Financials,2.40%,"197,313","$86,318,518",$438.95,0.34%
+VRT,92537N108,Vertiv Holdings Co Class A Common Stock,Industrials,2.10%,"421,803","$75,439,467",$175.30,-1.98%
+XOM,30233Q108,Exxon Mobil Corporation,Energy,2.25%,"495,511","$80,639,460",$162.74,0.36%

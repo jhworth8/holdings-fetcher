@@ -1040,3 +1040,31 @@
 2026-12-09 12:58:31  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-08.csv (91 rows)
 2026-12-09 12:58:31  every fund is in through 2026-12-08
 2026-12-09 12:58:31  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-07_to_2026-12-08.xlsx
+2026-12-10 05:42:17  [sequoia] nothing new: still as of 2026-12-08
+2026-12-10 05:42:17  [primecap] NEW: saved PRIMECAP_Odyssey_Discovery_ETF_Holdings_2026-12-09.csv (70 rows)
+2026-12-10 05:42:17  [baron-global] the fund's page names BCGD-HOLDINGS-20261208-02.csv; page last edited 2026-12-09 18:07 ET
+2026-12-10 05:42:18  [baron-global] nothing new: still as of 2026-12-08
+2026-12-10 05:42:18  [baron-smid] the fund's page names BCSM-HOLDINGS-20261208-02.csv; page last edited 2026-12-09 18:07 ET
+2026-12-10 05:42:18  [baron-smid] nothing new: still as of 2026-12-08
+2026-12-10 05:42:18  [wasatch] note: the fund's page didn't show total assets (196 characters, title 'none'); estimated from the cash line instead
+2026-12-10 05:42:18  [wasatch] failed (trying again after the other funds): the fund's page no longer shows its total assets, and the file has no US-dollar line
+2026-12-10 05:42:18  [troweprice] nothing new: still as of 2026-12-08
+2026-12-10 05:42:19  [granny-smid] NEW: saved Granny_Shots_US_Small_Mid_Cap_ETF_Holdings_2026-12-09.csv (65 rows)
+2026-12-10 05:42:20  [granny-large] NEW: saved Granny_Shots_US_Large_Cap_ETF_Holdings_2026-12-09.csv (45 rows)
+2026-12-10 05:42:20  [akre] NEW: saved Akre_Focus_ETF_Holdings_2026-12-09.csv (21 rows)
+2026-12-10 05:42:20  [aot] NEW: saved AOT_Growth_and_Innovation_ETF_Holdings_2026-12-09.csv (47 rows)
+2026-12-10 05:42:20  [wedbush] NEW: saved Wedbush_AI_Revolution_ETF_Holdings_2026-12-09.csv (31 rows)
+2026-12-10 05:42:20  [running-oak] nothing new: still as of 2026-12-08
+2026-12-10 05:42:20  [simplify] NEW: saved Simplify_Health_Care_ETF_Holdings_2026-12-09.csv (52 rows)
+2026-12-10 05:42:20  [tremblant] NEW: saved Tremblant_Global_ETF_Holdings_2026-12-09.csv (31 rows)
+2026-12-10 05:43:21  [wasatch] note: the fund's page didn't show total assets (196 characters, title 'none'); estimated from the cash line instead
+2026-12-10 05:43:21  [wasatch] FAILED: the fund's page no longer shows its total assets, and the file has no US-dollar line
+2026-12-10 05:43:21  still waiting for 2026-12-09: SEQ, BCGD, BCSM, WSMD, TCAF, RUNN
+2026-12-10 05:43:21  [primecap] report saved: PRIMECAP_Odyssey_Discovery_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx
+2026-12-10 05:43:21  [granny-smid] report saved: Granny_Shots_US_Small_Mid_Cap_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx
+2026-12-10 05:43:21  [granny-large] report saved: Granny_Shots_US_Large_Cap_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx
+2026-12-10 05:43:21  [akre] report saved: Akre_Focus_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx
+2026-12-10 05:43:21  [aot] report saved: AOT_Growth_and_Innovation_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx
+2026-12-10 05:43:21  [wedbush] report saved: Wedbush_AI_Revolution_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx
+2026-12-10 05:43:21  [simplify] report saved: Simplify_Health_Care_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx
+2026-12-10 05:43:21  [tremblant] report saved: Tremblant_Global_ETF_Holdings_changes_2026-12-08_to_2026-12-09.xlsx

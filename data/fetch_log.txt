@@ -1177,3 +1177,8 @@
 2026-12-11 12:20:03  [wasatch] nothing new: still as of 2026-12-09
 2026-12-11 12:20:03  still waiting for 2026-12-10: POMG, WSMD
 2026-12-11 12:20:03  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-09_to_2026-12-10.xlsx
+2026-12-11 12:50:49  in through 2026-12-10, not asked again today: SEQ, BCGD, BCSM, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-11 12:50:50  [primecap] nothing new: still as of 2026-12-09
+2026-12-11 12:50:50  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-10.csv (91 rows)
+2026-12-11 12:50:50  still waiting for 2026-12-10: POMG
+2026-12-11 12:50:50  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-09_to_2026-12-10.xlsx

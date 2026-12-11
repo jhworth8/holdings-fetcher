@@ -1182,3 +1182,7 @@
 2026-12-11 12:50:50  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-10.csv (91 rows)
 2026-12-11 12:50:50  still waiting for 2026-12-10: POMG
 2026-12-11 12:50:50  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-09_to_2026-12-10.xlsx
+2026-12-11 15:55:38  in through 2026-12-10, not asked again today: SEQ, BCGD, BCSM, WSMD, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-11 15:55:38  [primecap] NEW: saved PRIMECAP_Odyssey_Discovery_ETF_Holdings_2026-12-10.csv (70 rows)
+2026-12-11 15:55:38  every fund is in through 2026-12-10
+2026-12-11 15:55:38  [primecap] report saved: PRIMECAP_Odyssey_Discovery_ETF_Holdings_changes_2026-12-09_to_2026-12-10.xlsx

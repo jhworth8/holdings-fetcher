@@ -1170,3 +1170,10 @@
 2026-12-11 11:49:18  [wasatch] nothing new: still as of 2026-12-09
 2026-12-11 11:49:18  still waiting for 2026-12-10: POMG, BCGD, WSMD
 2026-12-11 11:49:18  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-09_to_2026-12-10.xlsx
+2026-12-11 12:19:50  in through 2026-12-10, not asked again today: SEQ, BCSM, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-11 12:19:50  [primecap] nothing new: still as of 2026-12-09
+2026-12-11 12:20:02  [baron-global] the fund's page names BCGD-HOLDINGS-20261210-04.csv; page last edited 2026-12-11 07:04 ET
+2026-12-11 12:20:02  [baron-global] NEW: saved Baron_Global_Durable_Advantage_ETF_Holdings_2026-12-10.csv (42 rows)
+2026-12-11 12:20:03  [wasatch] nothing new: still as of 2026-12-09
+2026-12-11 12:20:03  still waiting for 2026-12-10: POMG, WSMD
+2026-12-11 12:20:03  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-09_to_2026-12-10.xlsx

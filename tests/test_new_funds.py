@@ -187,6 +187,27 @@ try:
 except fh.FetchError as e:
     check("turned the request away" in str(e) and "window.location.reload" in str(e),
           "WSMD: a short reply in place of the file says the site turned the request away, and what it sent")
+slept, real_sleep = [], fh.time.sleep
+fh.time.sleep = slept.append
+fh._failed = "failed (trying again after the other funds)"
+asked = mock(blocked, blocked, text("wasatch_wsmd.csv"), page("wasatch_page.html.gz"))
+check(fh.download(FUND["wasatch"]).startswith("Total Assets,13300000") and slept == [120, 180] and len(asked) == 4,
+      "WSMD: on a run's first pass, a turned-away file is asked for again 2 and then 3 minutes later")
+asked = mock(blocked, blocked, blocked)
+try:
+    fh.download(FUND["wasatch"])
+    check(False, "WSMD: a block that doesn't clear is a failure")
+except fh.FetchError as e:
+    check("turned the request away" in str(e) and len(asked) == 3, "WSMD: a block that doesn't clear fails after three asks")
+fh._failed = "FAILED"
+slept.clear()
+mock(blocked)
+try:
+    fh.download(FUND["wasatch"])
+except fh.FetchError:
+    pass
+check(slept == [], "WSMD: the run's second pass asks once, without waiting again")
+fh.time.sleep = real_sleep
 logged = []
 real_log, fh.log = fh.log, logged.append
 mock(text("wasatch_wsmd.csv"), blocked)

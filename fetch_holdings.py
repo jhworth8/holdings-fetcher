@@ -916,6 +916,9 @@ def convert_primecap(text, fund):
     return as_of, rows
 
 
+WASATCH_BLOCK_WAITS = (120, 180)   # seconds between asks while Wasatch's site turns a run away
+
+
 def fetch_wasatch(fund, url, day):
     """Wasatch's file has shares and weights but no dollars, so the fund's page is read too,
     for its total assets (to the nearest $0.1 million) and their date.
@@ -925,6 +928,16 @@ def fetch_wasatch(fund, url, day):
     and 12, 2026; each time a later run got both). So the file is checked first, and a
     failure says what the site sent, rather than that the page has changed."""
     holdings = request(fund, url)
+    # A block usually clears within minutes, so on a run's first pass the file is asked for
+    # twice more, WASATCH_BLOCK_WAITS apart (5 minutes in all); the run's own second pass,
+    # a minute after the other funds, asks once more. Only then is it a failure.
+    waits = list(WASATCH_BLOCK_WAITS) if _failed != "FAILED" else []
+    while "Effective Date" not in holdings[:300] and waits:
+        wait = waits.pop(0)
+        log(f"[{fund['slug']}] note: the site turned the request away ({short_reply(holdings)}); "
+            f"asking again in {wait // 60} minutes")
+        time.sleep(wait)
+        holdings = request(fund, url)
     if "Effective Date" not in holdings[:300]:
         raise FetchError("Wasatch's site turned the request away: the holdings file came back as "
                          f"{short_reply(holdings)}. Nothing on the site has changed; a later run will try again")

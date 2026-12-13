@@ -179,6 +179,21 @@ fh.save_day(FUND["wasatch"], rough)
 fh.save_day(FUND["wasatch"], served)
 check(ch.read_holdings(saved)[1]["49714P108"]["value"] == 284620,
       "WSMD: the page's figure, when it comes, replaces the cash-line estimate of the same day")
+blocked = "<html><head></head><body><script>window.location.reload();</script></body></html>"
+mock(blocked)
+try:
+    fh.download(FUND["wasatch"])
+    check(False, "WSMD: a short reply in place of the file is a failure")
+except fh.FetchError as e:
+    check("turned the request away" in str(e) and "window.location.reload" in str(e),
+          "WSMD: a short reply in place of the file says the site turned the request away, and what it sent")
+logged = []
+real_log, fh.log = fh.log, logged.append
+mock(text("wasatch_wsmd.csv"), blocked)
+fh.download(FUND["wasatch"])
+fh.log = real_log
+check(any("window.location.reload" in line for line in logged),
+      "WSMD: a short page in place of the fund's page is written to the log in full")
 
 # ---- T. Rowe Price (TCAF): JSON inside the page
 mock(page("troweprice_tcaf_page.html.gz"))

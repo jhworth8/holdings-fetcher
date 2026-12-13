@@ -179,6 +179,42 @@ fh.save_day(FUND["wasatch"], rough)
 fh.save_day(FUND["wasatch"], served)
 check(ch.read_holdings(saved)[1]["49714P108"]["value"] == 284620,
       "WSMD: the page's figure, when it comes, replaces the cash-line estimate of the same day")
+blocked = "<html><head></head><body><script>window.location.reload();</script></body></html>"
+mock(blocked)
+try:
+    fh.download(FUND["wasatch"])
+    check(False, "WSMD: a short reply in place of the file is a failure")
+except fh.FetchError as e:
+    check("turned the request away" in str(e) and "window.location.reload" in str(e),
+          "WSMD: a short reply in place of the file says the site turned the request away, and what it sent")
+slept, real_sleep = [], fh.time.sleep
+fh.time.sleep = slept.append
+fh._failed = "failed (trying again after the other funds)"
+asked = mock(blocked, blocked, text("wasatch_wsmd.csv"), page("wasatch_page.html.gz"))
+check(fh.download(FUND["wasatch"]).startswith("Total Assets,13300000") and slept == [120, 180] and len(asked) == 4,
+      "WSMD: on a run's first pass, a turned-away file is asked for again 2 and then 3 minutes later")
+asked = mock(blocked, blocked, blocked)
+try:
+    fh.download(FUND["wasatch"])
+    check(False, "WSMD: a block that doesn't clear is a failure")
+except fh.FetchError as e:
+    check("turned the request away" in str(e) and len(asked) == 3, "WSMD: a block that doesn't clear fails after three asks")
+fh._failed = "FAILED"
+slept.clear()
+mock(blocked)
+try:
+    fh.download(FUND["wasatch"])
+except fh.FetchError:
+    pass
+check(slept == [], "WSMD: the run's second pass asks once, without waiting again")
+fh.time.sleep = real_sleep
+logged = []
+real_log, fh.log = fh.log, logged.append
+mock(text("wasatch_wsmd.csv"), blocked)
+fh.download(FUND["wasatch"])
+fh.log = real_log
+check(any("window.location.reload" in line for line in logged),
+      "WSMD: a short page in place of the fund's page is written to the log in full")
 
 # ---- T. Rowe Price (TCAF): JSON inside the page
 mock(page("troweprice_tcaf_page.html.gz"))

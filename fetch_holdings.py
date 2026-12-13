@@ -916,10 +916,31 @@ def convert_primecap(text, fund):
     return as_of, rows
 
 
+WASATCH_BLOCK_WAITS = (120, 180)   # seconds between asks while Wasatch's site turns a run away
+
+
 def fetch_wasatch(fund, url, day):
     """Wasatch's file has shares and weights but no dollars, so the fund's page is read too,
-    for its total assets (to the nearest $0.1 million) and their date."""
+    for its total assets (to the nearest $0.1 million) and their date.
+
+    Now and then Wasatch's site turns GitHub's computers away: for a few minutes, the page
+    and the file both come back as a short reply of about 200 characters (Dec 1, 5, 8, 10
+    and 12, 2026; each time a later run got both). So the file is checked first, and a
+    failure says what the site sent, rather than that the page has changed."""
     holdings = request(fund, url)
+    # A block usually clears within minutes, so on a run's first pass the file is asked for
+    # twice more, WASATCH_BLOCK_WAITS apart (5 minutes in all); the run's own second pass,
+    # a minute after the other funds, asks once more. Only then is it a failure.
+    waits = list(WASATCH_BLOCK_WAITS) if _failed != "FAILED" else []
+    while "Effective Date" not in holdings[:300] and waits:
+        wait = waits.pop(0)
+        log(f"[{fund['slug']}] note: the site turned the request away ({short_reply(holdings)}); "
+            f"asking again in {wait // 60} minutes")
+        time.sleep(wait)
+        holdings = request(fund, url)
+    if "Effective Date" not in holdings[:300]:
+        raise FetchError("Wasatch's site turned the request away: the holdings file came back as "
+                         f"{short_reply(holdings)}. Nothing on the site has changed; a later run will try again")
     try:
         page = request(fund, fund["page"])
     except FetchError as e:
@@ -932,14 +953,23 @@ def fetch_wasatch(fund, url, day):
     # The page doesn't always show it (on Dec 1, 2026 GitHub's computers got a page without
     # it). Then the file's own US-dollar line gives a rougher figure: its dollars over its
     # weight (2 decimals, so within about 2%).
-    title = re.search(r"<title>([^<]*)</title>", page, re.I)
-    log(f"[{fund['slug']}] note: the fund's page didn't show total assets ({len(page)} characters, "
-        f"title {title.group(1).strip()[:60] if title else 'none'!r}); estimated from the cash line instead")
+    log(f"[{fund['slug']}] note: the fund's page didn't show total assets ({short_reply(page)}); "
+        "estimated from the cash line instead")
     for r in csv.DictReader(holdings.lstrip(BOM).splitlines()):
         weight, dollars = to_number(r.get("Percent of Net Assets")), to_number(r.get("Quantity"))
         if not (r.get("Ticker") or "").strip() and "dollar" in (r.get("Company") or "").lower() and weight and dollars:
             return f"Total Assets,{dollars / (weight / 100):.0f},estimated from the cash line\r\n" + holdings
-    raise FetchError("the fund's page no longer shows its total assets, and the file has no US-dollar line")
+    raise FetchError("the fund's page didn't show its total assets this time, and the file has no US-dollar line")
+
+
+def short_reply(text):
+    """A page or file that came back without what it should have, described for the log: its
+    length and title, and the whole text when it's short (a site turning a request away)."""
+    title = re.search(r"<title>([^<]*)</title>", text, re.I)
+    said = f"{len(text)} characters, title {title.group(1).strip()[:60] if title else 'none'!r}"
+    if len(text) <= 400:
+        said += f": {' '.join(text.split())!r}"
+    return said
 
 
 def convert_wasatch(text, fund):

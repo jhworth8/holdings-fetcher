@@ -1318,3 +1318,12 @@
 2026-12-15 11:27:27  still waiting for 2026-12-14: BCSM, WSMD
 2026-12-15 11:27:28  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx
 2026-12-15 11:27:28  [troweprice] report saved: T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx
+2026-12-15 11:58:09  in through 2026-12-14, not asked again today: SEQ, POMG, BCGD, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-15 11:58:10  [baron-smid] the fund's page names BCSM-HOLDINGS-20261214-06.csv; page last edited 2026-12-15 06:14 ET
+2026-12-15 11:58:10  [baron-smid] NEW: saved Baron_SMID_Cap_ETF_Holdings_2026-12-14.csv (53 rows)
+2026-12-15 11:58:10  [wasatch] note: the site turned the request away (222 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipr:128.85.190.49:1797335890.395"></meta></head></html>'); asking again in 2 minutes
+2026-12-15 12:00:10  [wasatch] note: the site turned the request away (222 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipc:128.85.190.49:1797336010.635"></meta></head></html>'); asking again in 3 minutes
+2026-12-15 12:03:10  [wasatch] failed (trying again after the other funds): Wasatch's site turned the request away: the holdings file came back as 222 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipc:128.85.190.49:1797336190.849"></meta></head></html>'. Nothing on the site has changed; a later run will try again
+2026-12-15 12:04:11  [wasatch] FAILED: Wasatch's site turned the request away: the holdings file came back as 222 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipr:128.85.190.49:1797336251.066"></meta></head></html>'. Nothing on the site has changed; a later run will try again
+2026-12-15 12:04:11  still waiting for 2026-12-14: WSMD
+2026-12-15 12:04:11  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx

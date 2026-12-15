@@ -1305,3 +1305,16 @@
 2026-12-15 05:41:34  still waiting for 2026-12-14: BCGD, BCSM, WSMD, TCAF
 2026-12-15 05:41:34  [sequoia] report saved: Sequoia_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx
 2026-12-15 05:41:34  [running-oak] report saved: Running_Oak_Efficient_Growth_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx
+2026-12-15 11:21:25  in through 2026-12-14, not asked again today: SEQ, POMG, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-15 11:21:26  [baron-global] the fund's page names BCGD-HOLDINGS-20261214-06.csv; page last edited 2026-12-15 06:14 ET
+2026-12-15 11:21:26  [baron-global] NEW: saved Baron_Global_Durable_Advantage_ETF_Holdings_2026-12-14.csv (42 rows)
+2026-12-15 11:21:27  [baron-smid] the fund's page names BCSM-HOLDINGS-20261211-05.csv; page last edited 2026-12-14 18:44 ET
+2026-12-15 11:21:27  [baron-smid] nothing new: still as of 2026-12-11
+2026-12-15 11:21:27  [wasatch] note: the site turned the request away (223 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipr:18.214.123.177:1797333687.318"></meta></head></html>'); asking again in 2 minutes
+2026-12-15 11:23:27  [wasatch] note: the site turned the request away (223 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipc:18.214.123.177:1797333807.493"></meta></head></html>'); asking again in 3 minutes
+2026-12-15 11:26:27  [wasatch] failed (trying again after the other funds): Wasatch's site turned the request away: the holdings file came back as 223 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipc:18.214.123.177:1797333987.691"></meta></head></html>'. Nothing on the site has changed; a later run will try again
+2026-12-15 11:26:27  [troweprice] NEW: saved T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_2026-12-14.csv (98 rows)
+2026-12-15 11:27:27  [wasatch] FAILED: Wasatch's site turned the request away: the holdings file came back as 223 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipr:18.214.123.177:1797334047.956"></meta></head></html>'. Nothing on the site has changed; a later run will try again
+2026-12-15 11:27:27  still waiting for 2026-12-14: BCSM, WSMD
+2026-12-15 11:27:28  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx
+2026-12-15 11:27:28  [troweprice] report saved: T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx

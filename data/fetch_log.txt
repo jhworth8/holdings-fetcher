@@ -1327,3 +1327,7 @@
 2026-12-15 12:04:11  [wasatch] FAILED: Wasatch's site turned the request away: the holdings file came back as 222 characters, title 'none': '<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F%3Faction%3Ddownload_etf_full_holdings%26ticker%3DWSMD&y=ipr:128.85.190.49:1797336251.066"></meta></head></html>'. Nothing on the site has changed; a later run will try again
 2026-12-15 12:04:11  still waiting for 2026-12-14: WSMD
 2026-12-15 12:04:11  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx
+2026-12-15 13:05:36  in through 2026-12-14, not asked again today: SEQ, POMG, BCGD, BCSM, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-15 13:05:37  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-14.csv (91 rows)
+2026-12-15 13:05:37  every fund is in through 2026-12-14
+2026-12-15 13:05:37  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-11_to_2026-12-14.xlsx

@@ -1381,3 +1381,7 @@
 2026-12-16 11:48:42  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-14_to_2026-12-15.xlsx
 2026-12-16 11:48:42  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-14_to_2026-12-15.xlsx
 2026-12-16 11:48:42  [troweprice] report saved: T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_changes_2026-12-14_to_2026-12-15.xlsx
+2026-12-16 13:27:15  in through 2026-12-15, not asked again today: SEQ, POMG, BCGD, BCSM, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-16 13:27:16  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-15.csv (91 rows)
+2026-12-16 13:27:16  every fund is in through 2026-12-15
+2026-12-16 13:27:16  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-14_to_2026-12-15.xlsx

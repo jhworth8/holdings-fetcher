@@ -1462,3 +1462,14 @@
 2026-12-18 05:22:28  [wedbush] report saved: Wedbush_AI_Revolution_ETF_Holdings_changes_2026-12-16_to_2026-12-17.xlsx
 2026-12-18 05:22:28  [simplify] report saved: Simplify_Health_Care_ETF_Holdings_changes_2026-12-16_to_2026-12-17.xlsx
 2026-12-18 05:22:28  [tremblant] report saved: Tremblant_Global_ETF_Holdings_changes_2026-12-16_to_2026-12-17.xlsx
+2026-12-18 07:42:01  in through 2026-12-17, not asked again today: POMG, GRNJ, GRNY, AKRE, AOTG, IVES, PINK, TOGA
+2026-12-18 07:42:01  [sequoia] nothing new: still as of 2026-12-16
+2026-12-18 07:42:01  [baron-global] the fund's page names BCGD-HOLDINGS-20261216-08.csv; page last edited 2026-12-17 18:31 ET
+2026-12-18 07:42:02  [baron-global] nothing new: still as of 2026-12-16
+2026-12-18 07:42:02  [baron-smid] the fund's page names BCSM-HOLDINGS-20261216-09.csv; page last edited 2026-12-17 18:31 ET
+2026-12-18 07:42:02  [baron-smid] nothing new: still as of 2026-12-16
+2026-12-18 07:42:02  [wasatch] nothing new: still as of 2026-12-16
+2026-12-18 07:42:03  [troweprice] nothing new: still as of 2026-12-16
+2026-12-18 07:42:04  [running-oak] NEW: saved Running_Oak_Efficient_Growth_ETF_Holdings_2026-12-17.csv (67 rows)
+2026-12-18 07:42:04  still waiting for 2026-12-17: SEQ, BCGD, BCSM, WSMD, TCAF
+2026-12-18 07:42:04  [running-oak] report saved: Running_Oak_Efficient_Growth_ETF_Holdings_changes_2026-12-16_to_2026-12-17.xlsx

@@ -214,3 +214,18 @@ every = fresh.FUNDS + fresh.PAUSED_FUNDS
 check(len({f["slug"] for f in every}) == len(every) == len({f["file_prefix"] for f in every}),
       "every fund has its own folder and file name")
 print("\nAll fetch tests passed.")
+
+
+# ---- Wasatch posts a day's file the next trading day at about 8 AM Eastern (Issue #5)
+from datetime import datetime  # noqa: E402
+was = next(f for f in fh.FUNDS if f["slug"] == "wasatch")
+np = fh.newest_possible
+check(np(was, date(2026, 12, 20), datetime(2026, 12, 20, 9, 0)) == date(2026, 12, 17),
+      "WSMD on a Sunday: Thursday's file is the newest (Friday's goes up Monday morning)")
+check(np(was, date(2026, 12, 21), datetime(2026, 12, 21, 6, 0)) == date(2026, 12, 17),
+      "WSMD on Monday before 7:30 AM: still Thursday's")
+check(np(was, date(2026, 12, 21), datetime(2026, 12, 21, 8, 0)) == date(2026, 12, 18),
+      "WSMD on Monday from 7:30 AM: Friday's")
+check(np(was, date(2026, 12, 22), None) == date(2026, 12, 21), "WSMD without a time: the trading day before today")
+check(np(seq, date(2026, 12, 20), datetime(2026, 12, 20, 9, 0)) == date(2026, 12, 18),
+      "a fund without a posting time: the trading day before today, as before")

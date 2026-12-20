@@ -125,6 +125,10 @@ FUNDS = [
         "url": "https://wasatchglobal.com/?action=download_etf_full_holdings&ticker=WSMD",
         "format": "wasatch",
         "page": "https://wasatchglobal.com/wasatch-us-smid-active-etf/",
+        # A day's file goes up the next trading day, about 7:45 to 8:30 AM Eastern (Dec 2026),
+        # and stays up until the next one. Asking at other times only gets the same file, and
+        # many asks from GitHub's computers set off the host's bot check (Issue #5).
+        "posts_next_trading_day_at": "07:30",
     },
     {
         "slug": "troweprice",
@@ -334,6 +338,15 @@ def log(message):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with LOG_FILE.open("a", encoding="utf-8") as f:
         f.write(line + "\n")
+
+
+def now_eastern():
+    """The time now in New York, as a naive datetime."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/New_York")).replace(tzinfo=None)
+    except Exception:
+        return (datetime.now(timezone.utc) - timedelta(hours=5)).replace(tzinfo=None)
 
 
 def today_eastern():
@@ -1424,7 +1437,19 @@ def reconvert(funds):
     return 0
 
 
-def already_in(fund, today):
+def newest_possible(fund, today, now=None):
+    """The newest day a fund can have posted by now: the trading day before today. For a fund
+    that posts a day's file at a set time on the next trading day (Wasatch), the trading day
+    before the last morning it posted: on a weekend, or before that time on a weekday, that
+    is a day earlier, so its site isn't asked while nothing new can be there."""
+    posts = fund.get("posts_next_trading_day_at")
+    if not posts:
+        return previous_trading_day(today)
+    posted_today = is_trading_day(today) and (now is None or now.strftime("%H:%M") >= posts)
+    return previous_trading_day(today if posted_today else previous_trading_day(today))
+
+
+def already_in(fund, today, now=None):
     """True when the fund's newest possible day is saved, so its site needn't be asked again
     today. A day's holdings are posted that evening or the next morning, so the newest
     possible day is the trading day before today (or today itself, for a fund that dates
@@ -1434,7 +1459,7 @@ def already_in(fund, today):
       - Wasatch's newest day has dollars estimated from its cash line: a later run may get
         the page's figure (see save_day)."""
     have = set(saved_dates(fund))
-    want = previous_trading_day(today)
+    want = newest_possible(fund, today, now)
     if not have or max(have) < want:
         return False
     if fund.get("dated"):
@@ -1455,7 +1480,7 @@ def main(argv=None):
     funds still waiting go to the step's output as `waiting`: while there are any, the
     workflow checks again in 30 minutes instead of 90."""
     args = list(sys.argv[1:] if argv is None else argv)
-    funds, since, today = FUNDS, None, today_eastern()
+    funds, since, today, now = FUNDS, None, today_eastern(), now_eastern()
     if "--only" in args:
         wanted = args[args.index("--only") + 1].split(",")
         funds = [f for f in FUNDS if f["slug"] in wanted]
@@ -1464,13 +1489,13 @@ def main(argv=None):
     if "--reconvert" in args:
         return reconvert(funds)
     if not ({"--all", "--only", "--since"} & set(args)):
-        done = [f for f in funds if already_in(f, today)]
+        done = [f for f in funds if already_in(f, today, now)]
         if done:
             log(f"in through {previous_trading_day(today)}, not asked again today: "
                 f"{', '.join(f['ticker'] for f in done)}")
         funds = [f for f in funds if f not in done]
     code = fetch_all(funds, since)
-    waiting = [f["ticker"] for f in funds if not already_in(f, today)]
+    waiting = [f["ticker"] for f in funds if not already_in(f, today, now)]
     if funds:
         log(f"still waiting for {previous_trading_day(today)}: {', '.join(waiting)}" if waiting
             else f"every fund is in through {previous_trading_day(today)}")

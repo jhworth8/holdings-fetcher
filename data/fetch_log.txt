@@ -1697,3 +1697,14 @@
 2026-12-23 07:24:29  [running-oak] NEW: saved Running_Oak_Efficient_Growth_ETF_Holdings_2026-12-22.csv (67 rows)
 2026-12-23 07:24:29  still waiting for 2026-12-22: BCGD, BCSM, WSMD, TCAF
 2026-12-23 07:24:29  [running-oak] report saved: Running_Oak_Efficient_Growth_ETF_Holdings_changes_2026-12-21_to_2026-12-22.xlsx
+2026-12-23 11:58:00  in through 2026-12-22, not asked again today: SEQ, POMG, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-23 11:58:00  [baron-global] the fund's page names BCGD-HOLDINGS-20261222-12.csv; page last edited 2026-12-23 06:29 ET
+2026-12-23 11:58:00  [baron-global] NEW: saved Baron_Global_Durable_Advantage_ETF_Holdings_2026-12-22.csv (42 rows)
+2026-12-23 11:58:00  [baron-smid] the fund's page names BCSM-HOLDINGS-20261222-13.csv; page last edited 2026-12-23 06:29 ET
+2026-12-23 11:58:00  [baron-smid] NEW: saved Baron_SMID_Cap_ETF_Holdings_2026-12-22.csv (53 rows)
+2026-12-23 11:58:01  [wasatch] nothing new: still as of 2026-12-21
+2026-12-23 11:58:01  [troweprice] NEW: saved T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_2026-12-22.csv (92 rows)
+2026-12-23 11:58:01  still waiting for 2026-12-22: WSMD
+2026-12-23 11:58:01  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-21_to_2026-12-22.xlsx
+2026-12-23 11:58:01  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-21_to_2026-12-22.xlsx
+2026-12-23 11:58:01  [troweprice] report saved: T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_changes_2026-12-21_to_2026-12-22.xlsx

@@ -208,6 +208,38 @@ try:
 except fh.FetchError:
     pass
 check(slept == [], "WSMD: the run's second pass asks once, without waiting again")
+# Turned away on a weekend with nothing to lose (Sunday Dec 27, 2026): a note, not an alarm.
+logged, real_log, real_today = [], fh.log, fh.today_eastern
+fh.log = logged.append
+
+
+def turned_away_on(day, saved, answer=blocked):
+    """What a run makes of Wasatch's robot check that day: (did it go fine?, the last log line)."""
+    shutil.rmtree(fh.DATA_DIR / "wasatch", ignore_errors=True)
+    if saved:
+        (fh.DATA_DIR / "wasatch").mkdir(parents=True)
+        (fh.DATA_DIR / "wasatch" / f"{FUND['wasatch']['file_prefix']}_{saved}.csv").write_text("x", encoding="utf-8")
+    fh.today_eastern = lambda: day
+    mock(answer)
+    return fh.fetch_fund(FUND["wasatch"]), logged[-1]
+
+
+ok, line = turned_away_on(date(2026, 12, 27), "2026-12-23")
+check(ok and "note:" in line and "FAILED" not in line and "turned the request away" in line,
+      "WSMD: turned away on a Sunday with only Thursday still to come is a note in the log")
+check(turned_away_on(date(2026, 12, 25), "2026-12-23")[0], "WSMD: the same on a market holiday")
+ok, line = turned_away_on(date(2026, 12, 28), "2026-12-23")
+check(not ok and "FAILED" in line, "WSMD: turned away on the Monday, when the file is up, is a failure")
+ok, line = turned_away_on(date(2026, 12, 27), "2026-12-22")
+check(not ok and "FAILED" in line, "WSMD: turned away on a Sunday with two days missing is a failure")
+check(not turned_away_on(date(2026, 12, 27), None)[0], "WSMD: turned away with nothing saved yet is a failure")
+timeout = fh.FetchError("request failed after 3 tries: <urlopen error timed out>")
+check(turned_away_on(date(2026, 12, 26), "2026-12-23", timeout)[0] and not turned_away_on(date(2026, 12, 28), "2026-12-23", timeout)[0],
+      "WSMD: no answer at all counts the same way: a note on a Saturday, a failure on a Monday")
+ok, line = turned_away_on(date(2026, 12, 27), "2026-12-23", fh.FetchError("request failed after 3 tries: HTTP Error 404: Not Found"))
+check(not ok and "FAILED" in line, "WSMD: a file that's gone is a failure on any day")
+fh.log, fh.today_eastern = real_log, real_today
+shutil.rmtree(fh.DATA_DIR / "wasatch", ignore_errors=True)
 fh.time.sleep = real_sleep
 logged = []
 real_log, fh.log = fh.log, logged.append

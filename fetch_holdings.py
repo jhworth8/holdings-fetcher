@@ -329,6 +329,10 @@ class NotPosted(FetchError):
     """A dated file that isn't online (not posted yet, or a day the market was closed)."""
 
 
+class TurnedAway(FetchError):
+    """The site answered GitHub's computers with a robot check instead of the file."""
+
+
 def log(message):
     line = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {message}"
     print(line)
@@ -940,7 +944,7 @@ def fetch_wasatch(fund, url, day):
         time.sleep(wait)
         holdings = request(fund, url)
     if "Effective Date" not in holdings[:300]:
-        raise FetchError("Wasatch's site turned the request away: the holdings file came back as "
+        raise TurnedAway("Wasatch's site turned the request away: the holdings file came back as "
                          f"{short_reply(holdings)}. Nothing on the site has changed; a later run will try again")
     try:
         page = request(fund, fund["page"])
@@ -1421,6 +1425,15 @@ def fetch_dated(fund, since=None):
     return ok
 
 
+def nothing_to_lose(fund, today):
+    """True on a weekend or market holiday when at most one trading day isn't saved yet. The
+    site puts nothing new up on such a day, so a file that can't be had now is still there
+    on the next trading day, when a failure counts as always. Two days missing means one
+    was never caught, and that's an alarm on any day."""
+    have = saved_dates(fund)
+    return bool(have) and not is_trading_day(today) and trading_days_missing(max(have), today) < STALE_DAYS
+
+
 def fetch_fund(fund, since=None):
     """Returns True if the run went fine (new file or nothing new), False on failure."""
     name = fund["slug"]
@@ -1433,6 +1446,11 @@ def fetch_fund(fund, since=None):
             as_of = save_day(fund, download(fund))
             ok = True
         except FetchError as e:
+            # Wasatch's site turns GitHub's computers away with a robot check, or doesn't answer at all.
+            no_answer = isinstance(e, TurnedAway) or fund.get("format") == "wasatch" and "timed out" in str(e)
+            if no_answer and nothing_to_lose(fund, today_eastern()):
+                log(f"[{name}] note: {e}. The market is closed today and no day can be lost, so this isn't a failure")
+                return True
             log(f"[{name}] {_failed}: {e}")
             return False
     if as_of is None:

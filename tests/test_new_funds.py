@@ -5,6 +5,7 @@ cash rule, the SEDOL -> CUSIP table, and keeping a download that couldn't be sav
 Run from the project root:  python tests/test_new_funds.py   (standard library only)
 """
 import gzip
+import json
 import shutil
 import sys
 import tempfile
@@ -224,6 +225,39 @@ check(as_of == date(2026, 11, 30), "TCAF: page dated 12/01 is saved as of 11/30"
 check(m["symbol"] == "MSFT" and m["shares"] == 1154669 and m["value"] == 562554736.8, "TCAF: Microsoft read exactly")
 check(len(stocks) == 96 and len(cash) == 1 and "990ADYBN0" in stocks and abs(total(all_) - 100) < 0.01,
       "TCAF: 96 holdings including private ones (no ticker), 1 cash line, weights 100%")
+
+# Dec 24, 2026: the page had the next day's prices for hours before it had the next day's date
+TCAF = FUND["troweprice"]
+saved = fh.DATA_DIR / "troweprice" / f"{TCAF['file_prefix']}_2026-11-30.csv"
+raw, good = fh.raw_path(TCAF, as_of), saved.read_bytes()
+served = raw.read_bytes().decode("utf-8")
+
+
+def tcaf(served, prices=1.0, cash=1.0, day=None):
+    """The same download with every stock's price, the cash, or the date changed."""
+    d = json.loads(served)
+    for h in d["holdings"]:
+        h["marketValue"] = (h["marketValue"] or 0) * (prices if h.get("tickerSymbol") or h.get("prioritizedIdentifier") else cash)
+    d["effectiveDate"] = day or d["effectiveDate"]
+    return json.dumps(d)
+
+
+logged, real_log = [], fh.log
+fh.log = logged.append
+ahead = tcaf(served, prices=1.02)
+check(fh.save_day(TCAF, ahead) == date(2026, 11, 30) and saved.read_bytes() == good and raw.read_bytes().decode("utf-8") == served,
+      "TCAF: new prices under the old date don't write over the saved day, nor over the download kept for it")
+check("the next day's" in logged[-1] and (fh.DATA_DIR / "troweprice" / "rejected" / saved.name).exists(),
+      "TCAF: the log says so, and that download is kept in rejected/")
+check(fh.save_day(TCAF, tcaf(served, prices=1.02, day="2026-12-02T00:00:00Z")) == date(2026, 12, 1),
+      "TCAF: once the page has the new date, the new day is saved")
+fh.save_day(TCAF, tcaf(served, cash=1.001))
+check(saved.read_bytes() != good and "revised by the fund" in logged[-1], "TCAF: a correction that leaves the prices alone is still taken")
+fh.save_day(TCAF, tcaf(served, prices=1.02, day="2026-12-03T00:00:00Z"))          # Dec 2's file, at first with Dec 1's prices
+fh.save_day(TCAF, tcaf(served, prices=1.05, day="2026-12-03T00:00:00Z"))
+check("revised by the fund" in logged[-1], "TCAF: a day first saved with the day before's prices can still be put right")
+fh.log = real_log
+shutil.rmtree(fh.DATA_DIR / "troweprice")
 
 # ---- Granny Shots (GRNY, GRNJ): a table in the page
 mock(page("grannyshots_grny_page.html.gz"))

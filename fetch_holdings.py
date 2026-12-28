@@ -312,6 +312,7 @@ LOOKBACK_DAYS = 10
 MIN_ROWS_VS_LAST_DAY = 0.5       # a file with under half the last saved day's rows was cut off
 WEIGHT_TOTAL_RANGE = (90, 110)   # weights are percents and add up to about 100
 WEIGHT_TOTAL_MOVES_WITHIN = 3    # points from the last saved day (a fund without a cash line moves with its cash)
+REPRICED_BY = 0.0005            # a price that differs by more than this (0.05%) is another price, not rounding
 
 HEADER = "Name, Security Identifier, Symbol, Net Assets %, Market Price, Shares Held, Market Value, Market Value %"
 BOM = chr(0xFEFF)   # some downloads start with a byte-order mark
@@ -1282,6 +1283,40 @@ def raw_path(fund, as_of):
     return DATA_DIR / fund["slug"] / "raw" / served_name(fund, as_of)
 
 
+def stock_prices(csv_text):
+    """{identifier: price} of the stocks in a file in the saved layout."""
+    rows = [[x.strip() for x in ln.split(",")] for ln in data_rows(csv_text)]
+    return {p[-7]: to_number(p[-4]) for p in rows if len(p) >= 8 and p[-6] != "CASH" and to_number(p[-4])}
+
+
+def share_moved(old, new):
+    """The part (0 to 1) of the stocks in both files whose price differs, or None with too few to tell."""
+    both = [i for i in new if i in old]
+    if len(both) < 10:
+        return None
+    return sum(abs(new[i] / old[i] - 1) > REPRICED_BY for i in both) / len(both)
+
+
+def next_days_prices(fund, as_of, csv_text):
+    """Is this "revision" of a saved day really the next day's prices under the old date?
+    T. Rowe Price's page did that on Dec 24, 2026: new prices first, the new date hours
+    later, and the good day was written over. A day has one closing price per stock, so a
+    real correction (Baron's cash lines, Dec 16) leaves nearly all prices alone. The one
+    exception: the copy saved first had the day before's prices, and this one puts it right.
+    Wasatch has no prices of its own (its dollars are estimated), so it's judged in save_day."""
+    fund_dir = DATA_DIR / fund["slug"]
+    saved = fund_dir / f"{fund['file_prefix']}_{as_of.isoformat()}.csv"
+    if fund.get("format") == "wasatch" or not saved.exists():
+        return False
+    read = lambda path: stock_prices(path.read_bytes().decode("utf-8", errors="replace"))
+    had = read(saved)
+    if (share_moved(had, stock_prices(csv_text)) or 0) <= 0.5:
+        return False
+    earlier = [p for p in dated_files(fund_dir, fund["file_prefix"]) if p.name < saved.name]
+    moved_since = share_moved(read(earlier[-1]), had) if earlier else None
+    return moved_since is None or moved_since > 0.5
+
+
 # ---------------------------------------------------------------- saving
 
 def save_day(fund, response_text):
@@ -1311,6 +1346,10 @@ def save_day(fund, response_text):
         if same_holdings and not upgrade:
             log(f"[{name}] nothing new: still as of {as_of}")
             return as_of
+    if next_days_prices(fund, as_of, csv_text):
+        keep_rejected(fund, f"{fund['file_prefix']}_{as_of.isoformat()}.csv", csv_text)
+        log(f"[{name}] still dated {as_of}, but with other prices: the next day's, so {as_of} stays as it was saved")
+        return as_of
     for line in data_rows(csv_text):                # US tickers and their CUSIPs, for id_map()
         parts = [x.strip() for x in line.split(",")]
         if len(parts) >= 8 and parts[-6] != "CASH":

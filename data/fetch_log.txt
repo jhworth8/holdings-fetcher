@@ -1874,3 +1874,5 @@
 2026-12-28 13:18:03  [capital-dividend] NEW: saved Capital_Group_Dividend_Value_ETF_Holdings_2026-12-23.csv (66 rows)
 2026-12-28 13:18:03  [capital-dividend] NEW: saved Capital_Group_Dividend_Value_ETF_Holdings_2026-12-24.csv (66 rows)
 2026-12-28 13:18:03  [capital-dividend] nothing new: still as of 2026-12-24
+2026-12-28 21:04:50  in through 2026-12-24, not asked again today: SEQ, POMG, BCGD, BCSM, WSMD, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA, CGDV
+2026-12-28 21:04:51  [capital-dividend] report saved: Capital_Group_Dividend_Value_ETF_Holdings_changes_2026-12-23_to_2026-12-24.xlsx

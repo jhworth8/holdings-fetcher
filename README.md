@@ -1,6 +1,6 @@
 # ETF Holdings Fetcher
 
-This tool grabs the daily holdings files of fourteen actively managed ETFs automatically, keeps a copy of every day, writes an Excel report of what changed since the day before, and keeps one `history.csv` per fund for an Excel workbook to load. It started with the Sequoia ETF (SEQ).
+This tool grabs the daily holdings files of fifteen actively managed ETFs automatically, keeps a copy of every day, writes an Excel report of what changed since the day before, and keeps one `history.csv` per fund for an Excel workbook to load. It started with the Sequoia ETF (SEQ).
 
 | Fund | Ticker | Where the file comes from | History starts |
 |---|---|---|---|
@@ -18,6 +18,7 @@ This tool grabs the daily holdings files of fourteen actively managed ETFs autom
 | Running Oak Efficient Growth ETF | RUNN | the fund's download button (filepoint, Sequoia's layout) | Nov 30, 2026 |
 | Simplify Health Care ETF | PINK | Simplify's daily Excel file of all its ETFs | Nov 12, 2026, no gaps |
 | Tremblant Global ETF | TOGA | a U.S. Bank CSV (filepoint) | Nov 30, 2026 |
+| Capital Group Dividend Value ETF | CGDV | an Excel file, up the next morning | Dec 21, 2026 |
 
 Simplify keeps about three weeks of past files online, so PINK's history was fetched back to Nov 12. The others publish only the current day, so a day the job misses is lost.
 
@@ -221,7 +222,7 @@ A fund in a layout none of the readers knows needs a new reader: a function that
 
 Nothing else changes. The fund gets its own folder under `data/`, is added to `data/funds.csv`, and appears in the workbook's Fund box the next time the workbook is refreshed. Until the workbook is rebuilt it's listed by its ticker, and its links on Holdings go to the `data` folder instead of to its own files; everything else works.
 
-Other funds that were checked on Nov 29, 2026 and can be fetched without a browser, but aren't added: Jensen (JGRW), Polen, Motley Fool (TMFG), GMO (QLTY), T. Rowe Price (TCAF), Capital Group (CGGR, CGDV), Baron (RONB), and the sister funds of the ones above (OAKI, DFNL, BASG, GQGG and others). ARK's files are also reachable, but its robots.txt asks crawlers to stay away, so it's left out.
+Other funds that were checked on Nov 29, 2026 and can be fetched without a browser, but aren't added: Jensen (JGRW), Polen, Motley Fool (TMFG), GMO (QLTY), T. Rowe Price (TCAF), Capital Group (CGGR), Baron (RONB), and the sister funds of the ones above (OAKI, DFNL, BASG, GQGG and others). ARK's files are also reachable, but its robots.txt asks crawlers to stay away, so it's left out.
 
 ## Notes
 

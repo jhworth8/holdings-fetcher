@@ -35,8 +35,8 @@ page = lambda name: gzip.decompress((FIX / name).read_bytes()).decode("utf-8")
 total = lambda hs: sum(h["weight"] or 0 for h in hs.values())
 
 check([f["ticker"] for f in fh.FUNDS] == ["SEQ", "POMG", "BCGD", "BCSM", "WSMD", "TCAF", "GRNJ", "GRNY", "AKRE",
-                                         "AOTG", "IVES", "RUNN", "PINK", "TOGA"],
-      "the fourteen funds, in the order asked for")
+                                         "AOTG", "IVES", "RUNN", "PINK", "TOGA", "CGDV"],
+      "the fourteen funds, in the order asked for, and CGDV after them")
 check({f["ticker"] for f in fh.PAUSED_FUNDS} == {"EQTY", "DHLX", "OAKM", "DUSA", "BAFE", "GQGU", "FPAG"},
       "the seven earlier funds are paused, not deleted")
 
@@ -336,6 +336,21 @@ r = all_["03969K108"]
 check(as_of == date(2026, 11, 30) and r["symbol"] == "ARQT" and r["shares"] == 1043342,
       "PINK: as-of date from the file; only PINK's rows taken from the file of 38 funds")
 check(len(stocks) == 53 and len(cash) == 1 and abs(total(all_) - 100) < 0.01, "PINK: 53 stocks, weights 100% (fractions x 100)")
+
+# ---- Capital Group (CGDV): an Excel file whose first sheet is the disclosures
+mock((FIX / "capital_cgdv_2026-12-24.xlsx").read_bytes().decode("latin-1"))
+served = fh.download(FUND["capital-dividend"])
+as_of, all_, stocks, cash = save("capital-dividend", served)
+check(as_of == date(2026, 12, 24) and all_["11135F101"]["shares"] == 5779960 and all_["11135F101"]["symbol"] == "AVGO",
+      "CGDV: its true day, from the sheet with the holdings and not the first one")
+check(all_["594918104"]["symbol"] == "MSFT" and all_["75513E101"]["symbol"] == "RTX",
+      "CGDV: Microsoft's ID, kept by Excel as 5.94918104E8, and RTX's 75513E101, which only looks like a number")
+check(abs(total(all_) - 100) < 0.1 and len(all_) == 66, "CGDV: 66 lines, weights add up to 100%")
+try:
+    fh.convert_capital(served.replace("CGDV - ", "CGUS - "), FUND["capital-dividend"])
+    check(False, "CGDV: another fund's file is refused")
+except fh.FetchError:
+    check(True, "CGDV: another fund's file is refused")
 
 # ---- the cash rule (an audit found Diamond Hill's money-market fund counted as a stock)
 line = lambda name, sym, ident, shares, value: {"name": name, "symbol": sym, "identifier": ident,

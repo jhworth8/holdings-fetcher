@@ -215,6 +215,18 @@ FUNDS = [
         "account": "TOGA",
         "page": "https://tremblantetf.com/",
     },
+    # Added on Dec 28, 2026. Its true day, posted the next morning.
+    {
+        "slug": "capital-dividend",
+        "ticker": "CGDV",
+        "name": "Capital Group Dividend Value ETF (CGDV)",
+        "file_prefix": "Capital_Group_Dividend_Value_ETF_Holdings",
+        "url": "https://www.capitalgroup.com/api/investments/investment-service/v1/etfs/cgdv/download/daily-holdings?audience=advisor&redirect=true",
+        "format": "capital",
+        "account": "CGDV",
+        "plain_agent": True,
+        "page": "https://www.capitalgroup.com/",
+    },
 ]
 
 # Funds fetched from Nov 29 to Dec 1, 2026 and then dropped from the list. Their saved days
@@ -1094,15 +1106,22 @@ def convert_aot(text, fund):
     return as_of, rows
 
 
-def xlsx_rows(data):
-    """The first sheet of an .xlsx file (bytes) as rows of cell texts."""
+def xlsx_rows(data, name=None):
+    """The first sheet of an .xlsx file (bytes), or the one called `name`, as rows of cell texts."""
     z = zipfile.ZipFile(io.BytesIO(data))
     ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    path = "xl/worksheets/sheet1.xml"
+    if name:
+        link = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+        ids = {s.get("name"): s.get(link) for s in ET.fromstring(z.read("xl/workbook.xml")).iter(f"{{{ns['m']}}}sheet")}
+        files = {x.get("Id"): x.get("Target") for x in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+        path = files[ids[name]]
+        path = path.lstrip("/") if path.startswith("/") else "xl/" + path
     shared = []
     if "xl/sharedStrings.xml" in z.namelist():
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
             shared.append("".join(t.text or "" for t in si.iter(f"{{{ns['m']}}}t")))
-    sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    sheet = ET.fromstring(z.read(path))
     rows = []
     for row in sheet.iter(f"{{{ns['m']}}}row"):
         cells = {}
@@ -1118,6 +1137,9 @@ def xlsx_rows(data):
                 text = shared[int(v.text)]
             else:
                 text = v.text if v is not None else ""
+                # Excel keeps Microsoft's ID, 594918104, as the number 5.94918104E8. RTX's, 75513E101, is a text.
+                if name and kind in (None, "n") and re.search(r"[E.]", text or "") and float(text).is_integer():
+                    text = str(int(float(text)))
             cells[index - 1] = text or ""
         rows.append([cells.get(i, "") for i in range(max(cells) + 1)] if cells else [])
     return rows
@@ -1155,12 +1177,55 @@ def convert_simplify(text, fund):
     return as_of, rows
 
 
+def fetch_capital(fund, url, day):
+    """Capital Group: one Excel file a day for each ETF. Returns the sheet with the holdings as CSV."""
+    data = request(fund, url, binary=True).encode("latin-1")
+    try:
+        rows = xlsx_rows(data, "Daily Fund Holdings")
+    except (zipfile.BadZipFile, KeyError, ET.ParseError) as e:
+        raise FetchError(f"not the Excel file it should be ({type(e).__name__}); it starts {data[:60]!r}")
+    return as_csv([[" ".join(c.split()) for c in r] for r in rows])
+
+
+def convert_capital(text, fund):
+    """Capital Group: its true day, in the first row. The ID columns lose their leading
+    zeros, and a stock traded abroad gets a made-up CUSIP beside its SEDOL."""
+    rows = list(csv.reader(text.lstrip(BOM).splitlines()))
+    if not any(c.startswith(fund["account"] + " ") for c in rows[0]):
+        raise FetchError(f"this isn't {fund['account']}'s file; it starts {rows[0]!r}")
+    as_of = to_date(re.search(r"\d+/\d+/\d{4}", " ".join(rows[0])).group(0))
+    head = next(i for i, r in enumerate(rows) if r and r[0] == "Security Name")
+    out = []
+    for r in rows[head + 1:]:
+        r = dict(zip(rows[head], r))
+        shares, value = to_number(r.get("Shares or Principal Amount")), to_number(r.get("Market Value"))
+        weight = to_number(r.get("Percent of Net Assets"))
+        if value is None:
+            continue
+        cash = (bool(re.search(r"cash|\bfx\b", r["Asset Type"], re.I))
+                or looks_like_cash_fund(r["Security Name"], shares, value))
+        cusip, sedol, isin = pad(r["CUSIP"], 9), pad(r["SEDOL 1"], 7), r["ISIN"]
+        abroad = sedol and (cusip[:6] == sedol[:6] or isin[:2] in ("CA", "US") and isin[2:11] != cusip)
+        if not cash and not abroad:
+            remember_id(sedol, cusip, isin)
+        # "META PLATFORMS INC CLASS A COMMON STOCK USD.000006" is Meta Platforms Inc Class A
+        name = re.sub(r"\s+COMMON STOCK$", "", re.sub(r"\s+[A-Z]{3}\s?\d*\.?\d+$", "", " ".join(r["Security Name"].split())))
+        out.append({"name": name, "symbol": r["Ticker"],
+                    "identifier": "" if cash else sedol if abroad else us_traded_id(cusip, isin, sedol, r["Ticker"]),
+                    "weight": None if weight is None else 100 * weight,
+                    "price": 1.0 if cash else usd_price(value, shares),
+                    "shares": value if cash else shares, "value": value, "cash": cash})
+    return as_of, out
+
+
 CONVERTERS = {"usbank": convert_usbank, "oakmark": convert_oakmark, "davis": convert_davis,
               "sei": convert_sei, "fpa": convert_fpa, "baron": convert_baron, "primecap": convert_primecap,
               "wasatch": convert_wasatch, "wedbush": convert_wedbush, "troweprice": convert_troweprice,
-              "grannyshots": convert_grannyshots, "aot": convert_aot, "simplify": convert_simplify}
+              "grannyshots": convert_grannyshots, "aot": convert_aot, "simplify": convert_simplify,
+              "capital": convert_capital}
 FETCHERS = {"baron": fetch_baron, "wasatch": fetch_wasatch, "troweprice": fetch_troweprice,
-            "grannyshots": fetch_grannyshots, "aot": fetch_aot, "simplify": fetch_simplify}
+            "grannyshots": fetch_grannyshots, "aot": fetch_aot, "simplify": fetch_simplify,
+            "capital": fetch_capital}
 RAW_EXTENSION = {"sei": "txt", "wedbush": "json", "troweprice": "json"}
 
 

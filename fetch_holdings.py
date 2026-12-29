@@ -683,8 +683,12 @@ def money(text):
     return -n if negative and n is not None else n
 
 
-def looks_like_cash_fund(name, shares, value):
-    """A money-market fund: a $1 unit (shares equal dollars, to 0.2%), and its name says what it is."""
+def looks_like_cash_fund(name, shares, value, ticker=""):
+    """A money-market fund: its ticker is five letters ending in XX, or it has a $1 unit (shares
+    equal dollars, to 0.2%) and its name says what it is. The dollars alone can't tell: IVES's
+    DTRXX was posted 2.3% above its units on 12/21/2026, after most of it was spent."""
+    if re.fullmatch(r"[A-Z]{3}XX", (ticker or "").strip()):
+        return True
     return bool(shares and value and abs(value / shares - 1) < 0.002
                 and re.search(r"money|\bmm\b|csh|cash|govt|government|treas|oblig|liquid", name or "", re.I))
 
@@ -1017,7 +1021,7 @@ def convert_wedbush(text, fund):
     holdings = json.loads(text)["holdings"]
     rows = []
     for ticker, name, sedol, shares, value, weight in holdings["rows"]:
-        cash = looks_like_cash_fund(name, shares, value)
+        cash = looks_like_cash_fund(name, shares, value, ticker)
         sedol = pad(str(sedol or ""), 7)
         rows.append({"name": re.sub(r"\s+[A-Z]{3}\s+[\d.]+$", "", name or ""), "symbol": ticker,
                      "identifier": sedol if cash else cusip_for(sedol, ticker) or sedol,
@@ -1072,7 +1076,7 @@ def convert_grannyshots(text, fund):
     rows = []
     for r in csv.DictReader(lines[1:]):
         shares, value = to_number(r["Shares"]), money(r["Market Value"])
-        cash = not (r["CUSIP"] or "").strip() or looks_like_cash_fund(r["Name"], shares, value)
+        cash = not (r["CUSIP"] or "").strip() or looks_like_cash_fund(r["Name"], shares, value, r["Ticker"])
         rows.append({"name": r["Name"], "symbol": r["Ticker"],
                      "identifier": r["CUSIP"] if cash else pad(r["CUSIP"], 9),
                      "weight": to_number(r["Weight"]), "price": 1.0 if cash else usd_price(value, shares),
@@ -1165,7 +1169,8 @@ def convert_simplify(text, fund):
     rows = []
     for r in csv.DictReader(lines[1:]):
         shares, value = to_number(r["Quantity"]), to_number(r["Market Value/Exposure"])
-        cash = (r["TICKER"] or "").strip().lower() == "cash" or looks_like_cash_fund(r["SECURITY DESCRIPTION"], shares, value)
+        cash = (r["TICKER"] or "").strip().lower() == "cash" or looks_like_cash_fund(
+            r["SECURITY DESCRIPTION"], shares, value, r["TICKER"])
         if not cash:
             remember_id(r["SEDOL"], r["CUSIP"], r["ISIN"])
         weight = to_number(r["Weight"])
@@ -1203,7 +1208,7 @@ def convert_capital(text, fund):
         if value is None:
             continue
         cash = (bool(re.search(r"cash|\bfx\b", r["Asset Type"], re.I))
-                or looks_like_cash_fund(r["Security Name"], shares, value))
+                or looks_like_cash_fund(r["Security Name"], shares, value, r["Ticker"]))
         cusip, sedol, isin = pad(r["CUSIP"], 9), pad(r["SEDOL 1"], 7), r["ISIN"]
         abroad = sedol and (cusip[:6] == sedol[:6] or isin[:2] in ("CA", "US") and isin[2:11] != cusip)
         if not cash and not abroad:

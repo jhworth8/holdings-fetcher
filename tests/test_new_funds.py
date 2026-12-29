@@ -316,6 +316,12 @@ check(as_of == date(2026, 11, 30) and all_["037833100"]["symbol"] == "AAPL",
       "IVES: Apple (SEDOL 2046251) is saved under its CUSIP, like in every other fund")
 check(len(stocks) == 30 and len(cash) == 1 and abs(total(all_) - 100) < 0.01,
       "IVES: 30 stocks; the money-market fund (priced $1.0001) is cash")
+served = json.loads(text("wedbush_ives.json"))
+fund_line = next(r for r in served["holdings"]["rows"] if r[0] == "DTRXX")
+fund_line[3:5] = [60861.79, 62269.83]       # as posted for 12/21: its dollars 2.3% above its units
+_, rows = fh.convert_wedbush(json.dumps(served), FUND["wedbush"])
+check([(r["symbol"], r["price"], r["shares"]) for r in rows if r["cash"]] == [("DTRXX", 1.0, 62269.83)],
+      "IVES: the money-market fund is still cash when its dollars drift from its units")
 
 # ---- Tremblant (TOGA, U.S. Bank layout) and Running Oak (RUNN, Sequoia's layout)
 as_of, all_, stocks, cash = save("tremblant", text("usbank_toga.csv"))
@@ -357,6 +363,10 @@ line = lambda name, sym, ident, shares, value: {"name": name, "symbol": sym, "id
                                                 "shares": shares, "value": value}
 check(ch.is_cash_like(line("STATE ST GOVT MM", "", "857492706", 655514.08, 655514.08)),
       "a money-market fund with a short name ($1 a share, 'GOVT MM') is cash")
+check(ch.is_cash_like(line("DREYFUS TR & AG CSH MGMT-INS", "DTRXX", "261908107", 60861.79, 62269.83)),
+      "a money-market fund's ticker (five letters ending in XX) makes it cash, whatever its dollars say")
+check(not any(ch.is_cash_like(line("Acme Corp", t, "000000000", 1000, 1010)) for t in ("XX", "AXX", "ABXX", "ABCXY", "ABCDXX")),
+      "only that exact shape of ticker: XX, ABXX and ABCDXX are stocks")
 check(not ch.is_cash_like(line("Dollar Tree Inc", "DLTR", "256746108", 3919, 577307.89))
       and not ch.is_cash_like(line("Acme Holdings Corp", "ACME", "000000000", 1000, 1000)),
       "a stock is not cash: not for 'Dollar' in its name, nor for a $1 price alone")

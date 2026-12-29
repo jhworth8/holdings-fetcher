@@ -91,7 +91,10 @@ def is_cash_like(h):
     text = f"{h['name']} {h['symbol']} {h['identifier']}".lower()
     if re.search(r"receivable|payable|recpay|sweep|money market|\bcash\b", text):
         return True
-    # A money-market fund under a short name ("STATE ST GOVT MM", "SS-INS TR MM-PRM"): a $1
+    # Money-market funds have five-letter tickers that end in XX: DTRXX, TRIXX.
+    if re.fullmatch(r"[A-Z]{3}XX", h["symbol"] or ""):
+        return True
+    # Without its ticker, under a short name ("STATE ST GOVT MM", "SS-INS TR MM-PRM"): a $1
     # unit (its shares equal its dollars, to 0.2%), and the name says what it is. Both are
     # needed, so a $1 stock isn't taken for cash.
     shares, value = h.get("shares"), h.get("value")

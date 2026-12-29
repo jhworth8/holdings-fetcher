@@ -102,9 +102,10 @@ def is_cash_like(h):
             and re.search(r"\bmm\b|money|\bmmf\b|csh|govt|gov't|government|treas|oblig|liquid|"
                           r"\bportfolio\b|\bfund\b|\binst\b|institutional", text)):
         return True
-    # currency lines: EURO with identifier "EUR" and no symbol, or US DOLLARS, USD, USD
-    ident = h["identifier"] or ""
-    return re.fullmatch(r"[A-Z]{3}", ident) is not None and h["symbol"] in ("", ident)
+    # currency lines: EURO with identifier "EUR" and no symbol, or US DOLLARS, USD, USD, or
+    # EURO, 00CASHEUR, EUR (Akre)
+    currency = re.fullmatch(r"(?:\d*CASH)?([A-Z]{3})", h["identifier"] or "")
+    return currency is not None and h["symbol"] in ("", currency.group(1))
 
 
 def read_holdings(path):

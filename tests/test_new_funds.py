@@ -365,6 +365,8 @@ check(ch.is_cash_like(line("STATE ST GOVT MM", "", "857492706", 655514.08, 65551
       "a money-market fund with a short name ($1 a share, 'GOVT MM') is cash")
 check(ch.is_cash_like(line("DREYFUS TR & AG CSH MGMT-INS", "DTRXX", "261908107", 60861.79, 62269.83)),
       "a money-market fund's ticker (five letters ending in XX) makes it cash, whatever its dollars say")
+check(ch.is_cash_like(line("EURO", "EUR", "00CASHEUR", 1047189, 1132328.8)),
+      "Akre's leftover euros (EUR, 00CASHEUR) are cash")
 check(not any(ch.is_cash_like(line("Acme Corp", t, "000000000", 1000, 1010)) for t in ("XX", "AXX", "ABXX", "ABCXY", "ABCDXX")),
       "only that exact shape of ticker: XX, ABXX and ABCDXX are stocks")
 check(not ch.is_cash_like(line("Dollar Tree Inc", "DLTR", "256746108", 3919, 577307.89))

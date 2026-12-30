@@ -1995,3 +1995,10 @@
 2026-12-30 11:36:34  still waiting for 2026-12-29: BCSM, WSMD, CGDV
 2026-12-30 11:36:34  [baron-global] report saved: Baron_Global_Durable_Advantage_ETF_Holdings_changes_2026-12-28_to_2026-12-29.xlsx
 2026-12-30 11:36:34  [troweprice] report saved: T_Rowe_Price_Capital_Appreciation_Equity_ETF_Holdings_changes_2026-12-28_to_2026-12-29.xlsx
+2026-12-30 12:07:25  in through 2026-12-29, not asked again today: SEQ, POMG, BCGD, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-30 12:07:25  [baron-smid] the fund's page names BCSM-HOLDINGS-20261229-17.csv; page last edited 2026-12-30 06:24 ET
+2026-12-30 12:07:25  [baron-smid] NEW: saved Baron_SMID_Cap_ETF_Holdings_2026-12-29.csv (53 rows)
+2026-12-30 12:07:26  [wasatch] nothing new: still as of 2026-12-28
+2026-12-30 12:07:27  [capital-dividend] nothing new: still as of 2026-12-28
+2026-12-30 12:07:27  still waiting for 2026-12-29: WSMD, CGDV
+2026-12-30 12:07:27  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-28_to_2026-12-29.xlsx

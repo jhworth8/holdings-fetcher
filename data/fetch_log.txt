@@ -2007,3 +2007,7 @@
 2026-12-30 12:38:22  [capital-dividend] NEW: saved Capital_Group_Dividend_Value_ETF_Holdings_2026-12-29.csv (66 rows)
 2026-12-30 12:38:22  still waiting for 2026-12-29: WSMD
 2026-12-30 12:38:22  [capital-dividend] report saved: Capital_Group_Dividend_Value_ETF_Holdings_changes_2026-12-28_to_2026-12-29.xlsx
+2026-12-30 13:09:23  in through 2026-12-29, not asked again today: SEQ, POMG, BCGD, BCSM, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA, CGDV
+2026-12-30 13:09:24  [wasatch] NEW: saved Wasatch_Small_Mid_Cap_ETF_Holdings_2026-12-29.csv (91 rows)
+2026-12-30 13:09:24  every fund is in through 2026-12-29
+2026-12-30 13:09:24  [wasatch] report saved: Wasatch_Small_Mid_Cap_ETF_Holdings_changes_2026-12-28_to_2026-12-29.xlsx

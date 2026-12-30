@@ -2002,3 +2002,8 @@
 2026-12-30 12:07:27  [capital-dividend] nothing new: still as of 2026-12-28
 2026-12-30 12:07:27  still waiting for 2026-12-29: WSMD, CGDV
 2026-12-30 12:07:27  [baron-smid] report saved: Baron_SMID_Cap_ETF_Holdings_changes_2026-12-28_to_2026-12-29.xlsx
+2026-12-30 12:38:21  in through 2026-12-29, not asked again today: SEQ, POMG, BCGD, BCSM, TCAF, GRNJ, GRNY, AKRE, AOTG, IVES, RUNN, PINK, TOGA
+2026-12-30 12:38:22  [wasatch] nothing new: still as of 2026-12-28
+2026-12-30 12:38:22  [capital-dividend] NEW: saved Capital_Group_Dividend_Value_ETF_Holdings_2026-12-29.csv (66 rows)
+2026-12-30 12:38:22  still waiting for 2026-12-29: WSMD
+2026-12-30 12:38:22  [capital-dividend] report saved: Capital_Group_Dividend_Value_ETF_Holdings_changes_2026-12-28_to_2026-12-29.xlsx
